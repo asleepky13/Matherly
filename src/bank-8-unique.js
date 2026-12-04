@@ -97,11 +97,6 @@ MM.addBank([
   sol: R`Continue: $312211$, $13112221$, $1113213211$.
   The $8$th term $1113213211$ has $10$ digits.`, hint: 'Read each term aloud.',
   check: () => { let t = '1'; for (let i = 1; i < 8; i++) t = t.replace(/(\d)\1*/g, m => m.length + m[0]); return t.length; } },
-{ topic: ['logic', 'nt'], diff: 1, q: R`Starting from $12$, halve the number if it is even and otherwise triple it and add $1$. How many steps does it take to reach $1$?`,
-  choices: ['7', '8', '9', '10', '12'], ans: '9',
-  sol: R`$12 \to 6 \to 3 \to 10 \to 5 \to 16 \to 8 \to 4 \to 2 \to 1$.
-  That is $9$ steps.`, hint: 'Write the chain out.',
-  check: () => { let n = 12, k = 0; while (n !== 1) { n = n % 2 ? 3 * n + 1 : n / 2; k++; } return k; } },
 { topic: ['logic', 'nt'], diff: 3, q: R`What is the largest number of integers you can choose from $1, 2, \ldots, 10$ so that no chosen number is the sum of two other (different) chosen numbers?`,
   choices: ['4', '5', '6', '7', '8'], ans: '6',
   sol: R`$\{5, 6, 7, 8, 9, 10\}$ works, since any two of them add up to more than $10$.
@@ -147,21 +142,11 @@ MM.addBank([
   check: () => { let best = 0; for (let e1 = 1; e1 <= 6; e1++) for (let e2 = 1; e2 <= 6; e2++) for (let m1 = 1; m1 <= 6; m1++) for (let m2 = 1; m2 <= 6; m2++) best = Math.max(best, (21 - e1) + (21 - e2) + (21 - m1 - (7 - m1)) + (21 - m2 - (7 - m2))); return best; } },
 
 // ---------- calendar, clocks, everyday ----------
-{ topic: 'logic', diff: 1, q: R`On how many dates in a year is the day of the month equal to the square of the month number? (For example, April $16$.)`,
-  choices: ['3', '4', '5', '6', '12'], ans: '5',
-  sol: R`January $1$, February $4$, March $9$, April $16$, May $25$.
-  June would need day $36$, which does not exist. So $5$.`, hint: 'Months only have up to 31 days.',
-  check: () => count(1, 12, m => m * m <= new Date(2025, m, 0).getDate()) },
 { topic: 'logic', diff: 2, q: R`A $24$-hour digital clock shows times from 00:00 to 23:59. How many times of day read the same forwards and backwards (like 13:31)?`,
   choices: ['12', '15', '16', '20', '24'], ans: '16',
   sol: R`A palindrome $\overline{ab{:}ba}$ needs the minutes $\overline{ba}$ to be valid, so $b \le 5$.
   Hours $00$–$05$, $10$–$15$ and $20$–$23$ qualify: $6 + 6 + 4 = 16$.`, hint: 'The hour determines the minutes.',
   check: () => count(0, 1439, m => { const s = String(Math.floor(m / 60)).padStart(2, '0') + String(m % 60).padStart(2, '0'); return s === [...s].reverse().join(''); }) },
-{ topic: 'logic', diff: 1, q: R`Buses leave a station every $15$ minutes and trams every $10$ minutes, and both leave at $8{:}00$. Counting $8{:}00$ and $18{:}00$, how many times between $8{:}00$ and $18{:}00$ do a bus and a tram leave together?`,
-  choices: ['10', '20', '21', '30', '31'], ans: '21',
-  sol: R`They coincide every $\operatorname{lcm}(15, 10) = 30$ minutes.
-  Over $600$ minutes that is $\frac{600}{30} + 1 = 21$ times.`, hint: 'Use the lcm.',
-  check: () => count(0, 600, t => t % 15 === 0 && t % 10 === 0) },
 { topic: 'logic', diff: 2, q: R`Matchsticks of length $1$ are used to build a $3 \times 3$ grid of unit squares. How many matchsticks are needed?`,
   choices: ['18', '21', '24', '27', '36'], ans: '24',
   sol: R`There are $4$ horizontal lines and $4$ vertical lines, each made of $3$ matches.

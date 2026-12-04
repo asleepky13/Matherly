@@ -21,11 +21,6 @@ MM.addBank([
   sol: R`The statements contradict each other, so at most one is true.
   If none were true, all five would be lying, making the fifth statement true. So exactly one is true, four people lie, and the fourth statement is the true one.`, hint: 'Can two statements be true together?',
   check: () => { for (let m = 0; m < 32; m++) { const liars = 5 - count(0, 4, i => (m >> i) & 1); if (range(0, 4).every(i => (((m >> i) & 1) === 1) === (liars === i + 1))) return 5 - liars; } } },
-{ topic: 'logic', diff: 1, q: R`In a class ranking with no ties, Kim is $7$th from the top and $13$th from the bottom. How many students are in the class?`,
-  choices: ['18', '19', '20', '21', '6'], ans: '19',
-  sol: R`There are $6$ students above Kim and $12$ below.
-  $6 + 1 + 12 = 19$.`, hint: 'Do not count Kim twice.',
-  check: () => range(1, 40).find(n => n - 7 + 1 === 13) },
 { topic: 'logic', diff: 2, q: R`A snail at the bottom of a $20$ m wall climbs $3$ m every day and slips back $2$ m every night. On which day does it first reach the top?`,
   choices: ['17', '18', '19', '20', '21'], ans: '18',
   sol: R`After $17$ days and nights it is $17$ m up.
@@ -37,16 +32,6 @@ MM.addBank([
   Drink $2$: $4$ empties, swap $3$ for $1$. Drink it: $2$ empties remain.
   $20 + 6 + 2 + 1 = 29$.`, hint: 'Keep track of the leftover empties.',
   check: () => { let full = 20, empty = 0, drunk = 0; while (full) { drunk += full; empty += full; full = Math.floor(empty / 3); empty %= 3; } return drunk; } },
-{ topic: 'logic', diff: 1, q: R`Cutting a log into $5$ pieces takes $12$ minutes. At the same rate, how long does it take to cut a log into $10$ pieces?`,
-  choices: ['24', '27', '30', '36', '40'], ans: '27',
-  sol: R`$5$ pieces need $4$ cuts, so each cut takes $3$ minutes.
-  $10$ pieces need $9$ cuts: $27$ minutes.`, hint: 'Count cuts, not pieces.',
-  check: () => (10 - 1) * 12 / (5 - 1) },
-{ topic: 'logic', diff: 1, q: R`A straight $100$ m fence has a post at each end and a post every $5$ m in between. How many posts are there?`,
-  choices: ['19', '20', '21', '22', '25'], ans: '21',
-  sol: R`There are $100 \div 5 = 20$ gaps.
-  $20$ gaps need $21$ posts.`, hint: 'Posts = gaps + 1.',
-  check: () => count(0, 100, x => x % 5 === 0) },
 { topic: 'logic', diff: 3, q: R`You have a $3$-litre jug and a $5$-litre jug and a tap. Each step is filling a jug, emptying a jug, or pouring one jug into the other until one is empty or full. What is the fewest number of steps needed to have exactly $4$ litres in a jug?`,
   choices: ['4', '5', '6', '7', '8'], ans: '6',
   sol: R`Fill the $5$, pour into the $3$ (leaving $2$), empty the $3$, pour the $2$ into it.
@@ -57,11 +42,6 @@ MM.addBank([
   sol: R`Two moves change at most $6$ coins, so at least $3$ are needed.
   Three moves work: flip three heads (4 heads left), then two heads and one tail (3 heads left), then the last three heads.`, hint: 'Each move flips exactly three coins, heads or tails.',
   check: () => bfs('1111111', s => !s.includes('1'), s => { const o = []; for (const c of combos([0, 1, 2, 3, 4, 5, 6], 3)) o.push([...s].map((x, i) => c.includes(i) ? String(1 - x) : x).join('')); return o; }) },
-{ topic: 'logic', diff: 1, q: R`In a knockout tournament, $50$ players compete. Each match has one winner and one loser, and the loser is out. How many matches are played to find the champion?`,
-  choices: ['25', '48', '49', '50', '63'], ans: '49',
-  sol: R`Every match eliminates exactly one player, and $49$ players must be eliminated.
-  So $49$ matches.`, hint: 'Count losers instead of rounds.',
-  check: () => { let p = 50, m = 0; while (p > 1) { const g = Math.floor(p / 2); m += g; p -= g; } return m; } },
 { topic: 'logic', diff: 2, q: R`Twelve lily pads are arranged in a circle. A frog starts on one pad and always jumps $8$ pads clockwise. After how many jumps is it back on its starting pad for the first time?`,
   choices: ['2', '3', '4', '6', '12'], ans: '3',
   sol: R`It returns after $k$ jumps when $8k$ is a multiple of $12$.
@@ -82,11 +62,6 @@ MM.addBank([
   sol: R`Together they cover $8$ m/s, so they meet every $400 \div 8 = 50$ s.
   $600 \div 50 = 12$ meetings.`, hint: 'Add the speeds.',
   check: () => { let c = 0; for (let t = 1; t <= 600; t++) if ((8 * t) % 400 === 0) c++; return c; } },
-{ topic: ['logic', 'alg'], diff: 1, q: R`Three cats catch $3$ mice in $3$ minutes. How many cats are needed to catch $100$ mice in $100$ minutes, at the same rate?`,
-  choices: ['1', '3', '33', '100', '300'], ans: '3',
-  sol: R`Each cat catches $1$ mouse every $3$ minutes, so $\frac13$ mouse per minute.
-  We need $1$ mouse per minute: $3$ cats.`, hint: 'Find one cat\'s rate.',
-  check: () => 100 / 100 / (3 / 3 / 3) },
 { topic: ['logic', 'alg'], diff: 2, q: R`A farmyard has chickens and rabbits: $35$ heads and $94$ legs in all. How many rabbits are there?`,
   choices: ['10', '12', '13', '23', '24'], ans: '12',
   sol: R`If all $35$ were chickens there would be $70$ legs. Each rabbit adds $2$ more.
@@ -227,11 +202,6 @@ MM.addBank([
   check: () => { const L = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]; let d = 0, c = 0; for (const m of L) { if (d % 7 === 0) c++; d += m; } return c; } },
 
 // ---------- geometry puzzles ----------
-{ topic: ['logic', 'geo'], diff: 1, q: R`A $1 \times 1$ square is cut from each corner of a $6 \times 4$ sheet, and the sides are folded up to make an open box. What is its volume?`,
-  choices: ['6', '8', '12', '16', '24'], ans: '8',
-  sol: R`The base becomes $4 \times 2$ and the height is $1$.
-  Volume $= 8$.`, hint: 'Each side loses 2.',
-  check: () => (6 - 2) * (4 - 2) * 1 },
 { topic: ['logic', 'geo'], diff: 3, q: R`Equal squares of side $x$ are cut from the corners of a $12 \times 12$ sheet, and the sides are folded up into an open box. What is the largest possible volume?`,
   choices: ['100', '108', '125', '128', '144'], ans: '128',
   sol: R`$V = x(12 - 2x)^2$. Testing $x = 1, 2, 3$ gives $100, 128, 108$, and $V' = (12 - 2x)(12 - 6x) = 0$ confirms the best is $x = 2$.
@@ -247,11 +217,6 @@ MM.addBank([
   sol: R`Each side of the inner square is the hypotenuse of a $3$-by-$7$ right triangle.
   Area $= 3^2 + 7^2 = 58$. (Or: $100 - 4 \cdot \frac{21}{2} = 58$.)`, hint: 'Cut off four right triangles.',
   check: () => MM.chk.area([[3, 0], [10, 3], [7, 10], [0, 7]]) },
-{ topic: ['logic', 'geo'], diff: 1, q: R`An equilateral triangle has the same perimeter as a square of area $36$. What is the side length of the triangle?`,
-  choices: ['6', '8', '9', '12', '18'], ans: '8',
-  sol: R`The square has side $6$ and perimeter $24$.
-  The triangle's side is $24 \div 3 = 8$.`, hint: 'Find the square\'s perimeter.',
-  check: () => 4 * Math.sqrt(36) / 3 },
 { topic: ['logic', 'geo'], diff: 2, q: R`A circle is drawn inside a square of side $10$, touching all four sides. What is the area inside the square but outside the circle?`,
   choices: ['100-25π', '100-10π', '100-5π', '25π', '75'], ans: '100-25π',
   sol: R`The circle has radius $5$ and area $25\pi$.
@@ -272,16 +237,6 @@ MM.addBank([
   sol: R`Areas are proportional to diameter squared: $144$ versus $2 \cdot 64 = 128$.
   $\frac{144}{128} = \frac98$, so the one big pizza is more.`, hint: 'Compare diameters squared.',
   check: () => (Math.PI * 6 ** 2) / (2 * Math.PI * 4 ** 2) },
-{ topic: ['logic', 'geo'], diff: 1, q: R`A rectangle's length is increased by $20\%$ and its width is decreased by $20\%$. By what percent does its area change? (Give a negative number for a decrease.)`,
-  choices: ['-4', '-2', '0', '2', '4'], ans: '-4',
-  sol: R`$1.2 \times 0.8 = 0.96$.
-  The area falls by $4\%$.`, hint: 'Multiply the factors.',
-  check: () => (1.2 * 0.8 - 1) * 100 },
-{ topic: ['logic', 'geo'], diff: 1, q: R`A cube has surface area $150$. What is its volume?`,
-  choices: ['25', '75', '100', '125', '150'], ans: '125',
-  sol: R`Each of the $6$ faces has area $25$, so the edge is $5$.
-  Volume $5^3 = 125$.`, hint: 'Find one face first.',
-  check: () => (Math.sqrt(150 / 6)) ** 3 },
 { topic: ['logic', 'geo'], diff: 2, q: R`What is the smaller angle, in degrees, between the hands of a clock at $9{:}30$?`,
   choices: ['90', '95', '100', '105', '120'], ans: '105',
   sol: R`The minute hand is at $180^\circ$. The hour hand is halfway from $9$ to $10$: $270^\circ + 15^\circ = 285^\circ$.
@@ -292,11 +247,6 @@ MM.addBank([
   sol: R`Exterior angles always total $360^\circ$, so the interior angles total $1800^\circ$.
   $180(n - 2) = 1800$ gives $n = 12$.`, hint: 'The exterior angles always add to 360°.',
   check: () => range(3, 30).find(n => 180 * (n - 2) === 1440 + 360) },
-{ topic: ['logic', 'geo'], diff: 1, q: R`The angles of a triangle form an arithmetic sequence, and the smallest is $40^\circ$. What is the largest angle?`,
-  choices: ['60', '70', '80', '90', '100'], ans: '80',
-  sol: R`The middle angle is the average, $60^\circ$, so the step is $20^\circ$.
-  The largest is $80^\circ$.`, hint: 'The middle angle is 180 ÷ 3.',
-  check: () => { for (let d = 0; d < 50; d++) if (40 + 40 + d + 40 + 2 * d === 180) return 40 + 2 * d; } },
 { topic: ['logic', 'geo'], diff: 3, q: R`A five-pointed star is drawn by joining every second vertex of a regular pentagon. What is the sum of the angles at its five tips, in degrees?`,
   choices: ['90', '144', '180', '216', '360'], ans: '180',
   sol: R`Each tip angle is an inscribed angle standing on one-fifth of the circle: $\frac12 \cdot 72^\circ = 36^\circ$.
@@ -371,11 +321,6 @@ MM.addBank([
   check: () => combos(range(1, 10), 3).filter(t => add(t) % 3 === 0).length },
 
 // ---------- statistics puzzles ----------
-{ topic: ['logic', 'prob'], diff: 1, q: R`The average of the first $n$ odd numbers $1, 3, 5, \ldots$ is $25$. What is $n$?`,
-  choices: ['12', '13', '24', '25', '49'], ans: '25',
-  sol: R`The sum of the first $n$ odd numbers is $n^2$, so the average is $n$.
-  $n = 25$.`, hint: 'The sum is a perfect square.',
-  check: () => range(1, 100).find(n => sum(1, n, k => 2 * k - 1) / n === 25) },
 { topic: ['logic', 'prob'], diff: 3, q: R`Five positive integers have mean $5$, median $5$, and a unique mode of $8$. What is the smallest of the five?`,
   choices: ['1', '2', '3', '4', '5'], ans: '1',
   sol: R`The list is $a \le b \le 5 \le 8 \le 8$ (two $8$s, and the mode is above the median), with total $25$.

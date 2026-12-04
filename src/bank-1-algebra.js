@@ -4,10 +4,6 @@
 const MM = globalThis.MM, R = String.raw;
 const { count, sum, roots, gcd } = MM.chk;
 MM.addBank([
-{ topic: 'alg', diff: 1, q: R`The sum of three consecutive integers is $141$. What is the largest of them?`, ans: '48',
-  sol: R`Call them $n-1, n, n+1$; the sum is $3n = 141$, so $n = 47$.
-  The largest is $48$.`, hint: 'The middle one is the average.',
-  check: () => { for (let n = 0; n < 100; n++) if (n + n + 1 + n + 2 === 141) return n + 2; } },
 { topic: 'alg', diff: 3, q: R`Real numbers $a$ and $b$ satisfy $a + b = 7$ and $ab = 10$. Find $a^3 + b^3$.`, choices: ['117', '123', '133', '143', '153'], ans: '133',
   sol: R`$a^3 + b^3 = (a+b)^3 - 3ab(a+b)$.
   $= 343 - 3(10)(7) = 343 - 210 = 133$.`, hint: R`Expand $(a+b)^3$.`,
@@ -51,19 +47,10 @@ MM.addBank([
   sol: R`Try $(a + \sqrt b)^2 = a^2 + b + 2a\sqrt b = 7 + 4\sqrt3$.
   $a = 2$, $b = 3$ works: $4 + 3 + 4\sqrt3$. So $a + b = 5$.`, hint: R`Square $a + \sqrt b$ and match terms.`,
   check: () => { const v = Math.sqrt(7 + 4 * Math.sqrt(3)); for (let a = 1; a <= 10; a++) for (let b = 1; b <= 50; b++) if (Math.abs(a + Math.sqrt(b) - v) < 1e-9) return a + b; } },
-{ topic: 'alg', diff: 1, q: R`The sum of the first $n$ positive odd integers is $361$. Find $n$.`, ans: '19',
-  sol: R`The sum of the first $n$ odd numbers is $n^2$.
-  $n^2 = 361$, so $n = 19$.`, hint: R`$1 + 3 + 5 + \cdots$ gives perfect squares.`,
-  check: () => { let s = 0; for (let n = 1; ; n++) { s += 2 * n - 1; if (s === 361) return n; } } },
 { topic: 'alg', diff: 4, q: R`The sum of the first $10$ terms of an arithmetic sequence is $100$ and the sum of the first $20$ terms is $400$. Find the sum of the first $30$ terms.`, ans: '900',
   sol: R`$S_n = An^2 + Bn$. Then $100A + 10B = 100$ and $400A + 20B = 400$.
   Solving gives $A = 1$, $B = 0$, so $S_{30} = 900$.`, hint: R`$S_n$ is a quadratic in $n$ with no constant term.`,
   check: () => { for (let a = -50; a <= 50; a += 0.5) for (let d = -10; d <= 10; d += 0.5) { const S = n => n * (2 * a + (n - 1) * d) / 2; if (S(10) === 100 && S(20) === 400) return S(30); } } },
-{ topic: 'alg', diff: 1, q: R`Which of these is largest?`, choices: ['2^(30)', '3^(20)', '5^(12)', '6^(10)', '7^(10)'], ans: '3^(20)',
-  sol: R`Use a common exponent of $10$: $2^{30} = 8^{10}$ and $3^{20} = 9^{10}$, which beats $6^{10}$, $7^{10}$ and $8^{10}$.
-  $5^{12} = 25\cdot 5^{10}$, while $9^{10} = (1.8)^{10}\cdot 5^{10}$ and $(1.8)^{10} > (1.8^2)^5 = 3.24^5 > 25$.
-  So $3^{20}$ is largest.`, hint: 'Rewrite with a common exponent.',
-  check: () => Math.max(2 ** 30, 3 ** 20, 5 ** 12, 6 ** 10, 7 ** 10) },
 { topic: 'alg', diff: 4, q: R`How many ordered pairs of positive integers $(x, y)$ satisfy $\frac1x + \frac1y = \frac16$?`, ans: '9',
   sol: R`Clear denominators: $6y + 6x = xy$, so $(x - 6)(y - 6) = 36$.
   Both factors are positive (each of $x, y$ exceeds $6$), so each divisor of $36$ gives one pair.

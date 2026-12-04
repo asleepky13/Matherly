@@ -223,6 +223,9 @@ const views = {
   contest(app) {
     const P = S.prefs, seen = new Set();
     const ALL = Object.keys(MM.TOPICS).filter(t => MM.bank.some(p => p.topic.includes(t)));
+    const DIFFS = [1, 2, 3, 4, 5].filter(d => MM.bank.some(p => p.diff === d));
+    // drop saved filters that no longer match anything in the bank
+    P.cTopics = P.cTopics.filter(t => ALL.includes(t)); P.cDiffs = P.cDiffs.filter(d => DIFFS.includes(d));
     const timer = [P.cTimer];
     let n = 0, c = 0;
     const info = h('span', { class: 'syntax' }), area = h('div');
@@ -231,7 +234,7 @@ const views = {
     const any = f => (f.allowEmpty = true, f);
     app.append(h('div', { class: 'panel controls' },
       field('Topics (none = all)', chips(ALL.map(t => [t, MM.TOPICS[t]]), P.cTopics, any(upd))),
-      field('Difficulty (none = all)', chips([1, 2, 3, 4, 5].map(d => [d, '★'.repeat(d)]), P.cDiffs, any(upd))),
+      field('Difficulty (none = all)', chips(DIFFS.map(d => [d, '★'.repeat(d)]), P.cDiffs, any(upd))),
       field('Timer per problem', chips([[0, 'Off'], [60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']], timer, v => { P.cTimer = v[0]; }, false)),
       h('div', { class: 'row', style: 'align-items:center;justify-content:space-between' }, info, h('button', { class: 'btn', onclick: () => next() }, 'New problem'))), area);
     const next = () => {

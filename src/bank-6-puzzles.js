@@ -41,11 +41,6 @@ MM.addBank([
   sol: R`In the worst case you first take all $10$ red and all $8$ blue socks.
   Two more socks are then both green: $10 + 8 + 2 = 20$.`, hint: 'Think about the unluckiest possible draws.',
   check: () => { for (let n = 1; n <= 24; n++) { let worst = 99; for (let r = 0; r <= 10; r++) for (let b = 0; b <= 8; b++) { const g = n - r - b; if (g >= 0 && g <= 6) worst = Math.min(worst, g); } if (worst >= 2) return n; } } },
-{ topic: 'logic', diff: 1, q: R`A drawer holds $10$ red, $8$ blue and $6$ green socks. In the dark, what is the smallest number of socks you must take to be sure of getting two socks of the same colour?`,
-  choices: ['2', '3', '4', '7', '11'], ans: '4',
-  sol: R`Three socks could all be different colours.
-  With $4$ socks and only $3$ colours, two must match.`, hint: 'Pigeonhole principle.',
-  check: () => { for (let n = 1; n < 25; n++) { let allDiff = false; for (let r = 0; r <= Math.min(1, n); r++) for (let b = 0; b <= 1; b++) { const g = n - r - b; if (g >= 0 && g <= 1) allDiff = true; } if (!allDiff) return n; } } },
 { topic: 'logic', diff: 3, q: R`There are $2025$ lamps in a row, all off. For each $k = 1, 2, \ldots, 2025$, person $k$ switches every $k$th lamp (on to off, or off to on). How many lamps are on at the end?`,
   choices: ['44', '45', '46', '1012', '1013'], ans: '45',
   sol: R`Lamp $n$ is switched once for each divisor of $n$.
@@ -63,11 +58,6 @@ MM.addBank([
   sol: R`There are $\binom62 = 15$ games. A game gives out $3$ points if someone wins and $2$ if it is a draw.
   Maximum: all games decisive, $15 \cdot 3 = 45$.`, hint: 'Count the games first.',
   check: () => 3 * count(1, 36, k => Math.floor((k - 1) / 6) < (k - 1) % 6) },
-{ topic: 'logic', diff: 1, q: R`At a party, every person shook hands with exactly $3$ other people, and there were $18$ handshakes in all. How many people were at the party?`,
-  choices: ['6', '9', '12', '18', '54'], ans: '12',
-  sol: R`Each handshake involves $2$ people, so $3n = 2 \cdot 18$.
-  $n = 12$.`, hint: 'Count handshake "ends".',
-  check: () => range(1, 40).find(n => n * 3 === 36) },
 { topic: 'logic', diff: 2, q: R`In a class, $18$ students play soccer, $15$ play hockey, $7$ play both and $4$ play neither. How many students are in the class?`,
   choices: ['26', '29', '30', '33', '37'], ans: '30',
   sol: R`Students playing at least one sport: $18 + 15 - 7 = 26$.
@@ -109,12 +99,6 @@ MM.addBank([
   check: () => 360 * 60 / 63 },
 
 // ---------- digits ----------
-{ topic: ['logic', 'nt'], diff: 1, q: R`How many times is the digit $1$ written when all the integers from $1$ to $100$ are written down?`,
-  choices: ['11', '19', '20', '21', '22'], ans: '21',
-  sol: R`Units digit $1$: $1, 11, 21, \ldots, 91$ gives $10$.
-  Tens digit $1$: $10$ to $19$ gives $10$. Plus the $1$ in $100$.
-  Total $21$.`, hint: 'Count units, tens and hundreds places separately.',
-  check: () => sum(1, 100, n => ds(n).filter(d => d === 1).length) },
 { topic: ['logic', 'nt'], diff: 2, q: R`The pages of a book are numbered $1, 2, 3, \ldots$ Printing all the page numbers uses $852$ digits. How many pages does the book have?`,
   ans: '320',
   sol: R`Pages $1$–$9$ use $9$ digits and pages $10$–$99$ use $180$, for $189$ total.
@@ -195,11 +179,6 @@ MM.addBank([
   check: () => { for (let n = 999; n > 99; n--) if (n % 7 === 0 && ds(n).every(d => d % 2)) return n; } },
 
 // ---------- number puzzles ----------
-{ topic: ['logic', 'nt'], diff: 1, q: R`Five consecutive integers add up to $2025$. What is the largest of them?`,
-  choices: ['403', '405', '406', '407', '409'], ans: '407',
-  sol: R`The middle one is the average: $2025 \div 5 = 405$.
-  The largest is $405 + 2 = 407$.`, hint: 'The middle number is the average.',
-  check: () => { for (let a = 0; ; a++) if (5 * a + 10 === 2025) return a + 4; } },
 { topic: ['logic', 'nt'], diff: 2, q: R`The product of four consecutive positive integers is $3024$. What is their sum?`,
   choices: ['22', '26', '30', '34', '38'], ans: '30',
   sol: R`$3024 = 2^4 \cdot 3^3 \cdot 7$, and $\sqrt[4]{3024} \approx 7.4$.
@@ -214,11 +193,6 @@ MM.addBank([
   choices: ['3', '5', '15', '45', '75'], ans: '45',
   sol: R`$2025 = 3^4 \cdot 5^2$. Every exponent must become a multiple of $3$: multiply by $3^2 \cdot 5 = 45$ to get $3^6 \cdot 5^3 = 135^3$.`, hint: 'Factor 2025.',
   check: () => { for (let n = 1; ; n++) { const c = Math.round(Math.cbrt(2025 * n)); if (c ** 3 === 2025 * n) return n; } } },
-{ topic: ['logic', 'nt'], diff: 1, q: R`How many perfect squares lie between $2025$ and $3025$, inclusive?`,
-  choices: ['9', '10', '11', '12', '30'], ans: '11',
-  sol: R`$2025 = 45^2$ and $3025 = 55^2$.
-  The squares are $45^2, 46^2, \ldots, 55^2$: $11$ of them.`, hint: 'Both endpoints are squares.',
-  check: () => count(2025, 3025, n => Number.isInteger(Math.sqrt(n))) },
 { topic: ['logic', 'nt'], diff: 2, q: R`Starting from the list $1, 2, \ldots, 100$, Maya crosses out every multiple of $2$ and then every multiple of $3$. How many numbers are left?`,
   choices: ['17', '33', '34', '50', '67'], ans: '33',
   sol: R`Multiples of $2$ or $3$: $50 + 33 - 16 = 67$.
@@ -239,11 +213,6 @@ MM.addBank([
   sol: R`The last $n$ sits at position $\frac{n(n+1)}{2}$.
   $\frac{63 \cdot 64}{2} = 2016 < 2025 \le 2080 = \frac{64 \cdot 65}{2}$, so the term is $64$.`, hint: 'Where does the block of copies of n end?',
   check: () => { let pos = 0; for (let n = 1; ; n++) { pos += n; if (pos >= 2025) return n; } } },
-{ topic: ['logic', 'alg'], diff: 1, q: R`Evaluate $1 - 2 + 3 - 4 + \cdots + 2023 - 2024 + 2025$.`,
-  choices: ['-1012', '1', '1012', '1013', '2025'], ans: '1013',
-  sol: R`Pair the terms $(1 - 2) + (3 - 4) + \cdots + (2023 - 2024)$: $1012$ pairs of $-1$, then $+2025$.
-  $-1012 + 2025 = 1013$.`, hint: 'Pair up neighbouring terms.',
-  check: () => sum(1, 2025, n => n % 2 ? n : -n) },
 { topic: ['logic', 'alg'], diff: 2, q: R`A frog starts at $0$ on a number line and makes $100$ jumps: $+1, -2, +3, -4, \ldots, -100$. Where does it end up?`,
   choices: ['-100', '-50', '0', '50', '100'], ans: '-50',
   sol: R`Pair the jumps: $(1 - 2) + (3 - 4) + \cdots + (99 - 100)$.
@@ -269,11 +238,6 @@ MM.addBank([
   sol: R`The block $1, 2, 3, 4, 3, 2$ has $6$ digits summing to $15$.
   $100 = 16 \cdot 6 + 4$: $16 \cdot 15 + (1 + 2 + 3 + 4) = 240 + 10 = 250$.`, hint: 'Find the repeating block.',
   check: () => sum(0, 99, i => [1, 2, 3, 4, 3, 2][i % 6]) },
-{ topic: ['logic', 'nt'], diff: 1, q: R`What is the units digit of $1! + 2! + 3! + \cdots + 100!$?`,
-  choices: ['0', '1', '3', '7', '9'], ans: '3',
-  sol: R`From $5!$ on, every factorial ends in $0$.
-  $1 + 2 + 6 + 24 = 33$, so the units digit is $3$.`, hint: 'Which factorials end in 0?',
-  check: () => { let s = 0, f = 1; for (let n = 1; n <= 100; n++) { f = f * n % 10; s += f; } return s % 10; } },
 { topic: ['logic', 'nt'], diff: 3, q: R`How many positive integers less than $1000$ are equal to $11$ times the sum of their digits?`,
   choices: ['0', '1', '2', '3', '9'], ans: '1',
   sol: R`For a three-digit $\overline{abc}$: $100a + 10b + c = 11(a + b + c)$ gives $89a = b + 10c$.
@@ -292,11 +256,6 @@ MM.addBank([
   check: () => { let c = 0; for (let q = 0; q <= 2; q++) for (let d = 0; d <= 5; d++) for (let n = 0; n <= 10; n++) if (25 * q + 10 * d + 5 * n === 50) c++; return c; } },
 
 // ---------- word problems ----------
-{ topic: ['logic', 'alg'], diff: 1, q: R`A mother is $3$ times as old as her daughter. In $12$ years she will be twice as old as her daughter. How old is the mother now?`,
-  choices: ['24', '30', '36', '42', '48'], ans: '36',
-  sol: R`With daughter $d$: $3d + 12 = 2(d + 12)$, so $d = 12$.
-  The mother is $36$.`, hint: 'Let the daughter be d years old.',
-  check: () => { for (let d = 1; ; d++) if (3 * d + 12 === 2 * (d + 12)) return 3 * d; } },
 { topic: ['logic', 'alg'], diff: 3, q: R`The ages of the four members of a family add up to $100$. Four years ago they added up to $85$. How old is the youngest child?`,
   choices: ['1', '2', '3', '4', '5'], ans: '3',
   sol: R`If all four were alive four years ago, the total would have dropped by $16$, not $15$.
@@ -322,16 +281,6 @@ MM.addBank([
   sol: R`The train's speed is $20$ m/s. To clear the bridge its front travels $400 + 200 = 600$ m.
   $600 \div 20 = 30$ s.`, hint: 'The whole train must clear the bridge.',
   check: () => (400 + 200) / (200 / 10) },
-{ topic: ['logic', 'alg'], diff: 1, q: R`One tap fills a tank in $6$ hours and another fills it in $3$ hours. How many hours do they take together?`,
-  choices: ['1', '3/2', '2', '9/4', '9/2'], ans: '2',
-  sol: R`Together they fill $\frac16 + \frac13 = \frac12$ of the tank per hour.
-  So $2$ hours.`, hint: 'Add the rates.',
-  check: () => 1 / (1 / 6 + 1 / 3) },
-{ topic: ['logic', 'alg'], diff: 1, q: R`A price is raised by $20\%$ and then the new price is lowered by $20\%$. The final price is what percent of the original?`,
-  choices: ['80', '96', '100', '104', '120'], ans: '96',
-  sol: R`$1.2 \times 0.8 = 0.96$.
-  So $96\%$.`, hint: 'Multiply the factors.',
-  check: () => 100 * 1.2 * 0.8 },
 { topic: ['logic', 'alg'], diff: 2, q: R`Five different positive integers have an average of $10$. What is the largest possible value of the largest one?`,
   choices: ['36', '38', '40', '45', '46'], ans: '40',
   sol: R`The five numbers add up to $50$. Make the other four as small as possible: $1 + 2 + 3 + 4 = 10$.
@@ -354,11 +303,6 @@ MM.addBank([
   sol: R`A rectangle is fixed by choosing $2$ of the $4$ horizontal lines and $2$ of the $5$ vertical lines.
   $\binom42\binom52 = 6 \cdot 10 = 60$.`, hint: 'Choose two horizontal and two vertical grid lines.',
   check: () => { let c = 0; for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) for (let x = 0; x < 5; x++) for (let y = x + 1; y < 5; y++) c++; return c; } },
-{ topic: ['logic', 'geo'], diff: 1, q: R`A $3 \times 3 \times 3$ cube is painted red on the outside and then cut into $27$ unit cubes. How many unit cubes have exactly one red face?`,
-  choices: ['1', '6', '8', '12', '24'], ans: '6',
-  sol: R`Only the centre cube of each face has exactly one painted face.
-  There are $6$ faces, so $6$ cubes.`, hint: 'Corners have 3, edges have 2.',
-  check: () => { let c = 0; for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) for (let z = 0; z < 3; z++) if ([x, y, z].filter(v => v === 0 || v === 2).length === 1) c++; return c; } },
 { topic: ['logic', 'geo'], diff: 2, q: R`A $5 \times 5 \times 5$ cube is painted on the outside and cut into unit cubes. How many unit cubes have exactly two painted faces?`,
   choices: ['24', '27', '36', '48', '54'], ans: '36',
   sol: R`Those cubes lie along the edges, but not at the corners: $3$ per edge.
@@ -394,11 +338,6 @@ MM.addBank([
   sol: R`First digit $1$ to $8$: two choices each ($a \pm 1$), giving $16$. First digit $9$: only $98$.
   $\frac{17}{90}$.`, hint: 'Count by the first digit.',
   check: () => count(10, 99, n => Math.abs(Math.floor(n / 10) - n % 10) === 1) / 90 },
-{ topic: ['logic', 'prob'], diff: 1, q: R`Two fair dice are rolled. What is the probability that the product of the numbers shown is even?`,
-  choices: ['1/4', '1/2', '2/3', '3/4', '5/6'], ans: '3/4',
-  sol: R`The product is odd only if both are odd: $\frac12 \cdot \frac12 = \frac14$.
-  So even with probability $\frac34$.`, hint: 'Use the complement.',
-  check: () => { let c = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a * b % 2 === 0) c++; return c / 36; } },
 { topic: ['logic', 'geo'], diff: 3, q: R`How many triangles with integer side lengths have longest side exactly $6$? (Congruent triangles count once.)`,
   choices: ['9', '10', '12', '15', '21'], ans: '12',
   sol: R`Count $a \le b \le 6$ with $a + b > 6$.
@@ -416,11 +355,6 @@ MM.addBank([
   sol: R`With square side $s$, each rectangle is $s$ by $\frac s4$: $2\left(s + \frac s4\right) = \frac{5s}{2} = 40$.
   $s = 16$, so the area is $256$.`, hint: 'Each rectangle is s by s/4.',
   check: () => { for (let s = 1; ; s++) if (2 * (s + s / 4) === 40) return s * s; } },
-{ topic: ['logic', 'geo'], diff: 1, q: R`A square has the same perimeter as a $6$ by $10$ rectangle. How much larger is the square's area than the rectangle's?`,
-  choices: ['0', '2', '4', '8', '16'], ans: '4',
-  sol: R`Perimeter $32$, so the square has side $8$ and area $64$.
-  $64 - 60 = 4$.`, hint: 'Find the square\'s side first.',
-  check: () => (32 / 4) ** 2 - 60 },
 { topic: ['logic', 'geo'], diff: 2, q: R`An $8 \times 18$ rectangle is cut into two pieces that are rearranged into a square. What is the side length of the square?`,
   choices: ['10', '12', '13', '14', '16'], ans: '12',
   sol: R`Cutting and rearranging keeps the area $144$.
