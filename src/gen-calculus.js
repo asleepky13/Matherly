@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const MM = globalThis.MM;
-const { ri, pick, nz, lv, frac, nice, cf, poly, T } = MM;
+const { ri, pick, nz, lv, frac, nice, cf, poly, T, pim, rad } = MM;
 const R = String.raw;
 const lim = (a, e) => R`\displaystyle\lim_{x\to ${a}} ${e}`;
 const co = k => k === 1 ? '' : k === -1 ? '-' : String(k); // coefficient prefix
@@ -284,6 +284,274 @@ const templates = [
   return { q: R`Evaluate $\displaystyle ${o.q}$.`, answer: o.v, steps: [o.s], hint: 'Find an antiderivative, then evaluate at the bounds.' };
 } },
 ];
+
+// ---------- Hard tier: multi-step versions. Each chk() recomputes the answer numerically. ----------
+const K = MM.chk, xpow = (n, c) => poly([1, ...Array(n - 1).fill(0), c]); // x^n + c
+const HARD = {
+'Limit by factoring'() {
+  if (Math.random() < 0.5) {
+    const a = pick([-2, -1, 1, 2]), [n, m] = MM.shuffle([2, 3, 4, 5]), ans = frac(n * a ** (n - 1), m * a ** (m - 1));
+    return { q: R`Evaluate $${lim(a, R`\frac{${xpow(n, -(a ** n))}}{${xpow(m, -(a ** m))}}`)}$.`, answer: ans,
+      steps: [R`Both top and bottom vanish at $x = ${a}$, so both have a factor $${poly([1, -a])}$.`, R`$x^k - a^k = (x - a)(x^{k-1} + ax^{k-2} + \cdots + a^{k-1})$, and the second factor equals $ka^{k-1}$ at $x = a$.`, R`Limit $= \frac{${n}(${a})^{${n - 1}}}{${m}(${a})^{${m - 1}}} = ${T(ans)}$.`],
+      hint: R`Cancel $x - a$ from both, or think of each as a derivative of $x^k$ at $a$.`, chk: () => K.limit(x => (x ** n - a ** n) / (x ** m - a ** m), a) };
+  }
+  const s = ri(2, 5), p = nz(-4, 4), k = s * s - p, ans = frac(1, 4 * s * p);
+  return { q: R`Evaluate $${lim(p, R`\frac{\sqrt{${poly([1, k])}} - ${s}}{x^2 - ${p * p}}`)}$.`, answer: ans,
+    steps: [R`At $x = ${p}$: $\sqrt{${s * s}} - ${s} = 0$ over $0$.`, R`Multiply by the conjugate: $\frac{(${poly([1, k])}) - ${s * s}}{(x^2 - ${p * p})(\sqrt{${poly([1, k])}} + ${s})} = \frac{1}{(${poly([1, p])})(\sqrt{${poly([1, k])}} + ${s})}$.`, R`At $x = ${p}$: $\frac{1}{(${2 * p})(${2 * s})} = ${T(ans)}$.`],
+    hint: 'Rationalize the numerator, then factor the difference of squares.', chk: () => K.limit(x => (Math.sqrt(x + k) - s) / (x * x - p * p), p) };
+},
+
+"L'Hôpital / standard limits"() {
+  const k = ri(1, 3), m = ri(1, 4), kx = cf(k);
+  const forms = [
+    [R`e^{${kx}} - 1 - ${kx}`, R`${co(m)}x^2`, frac(k * k, 2 * m), R`e^u - 1 - u \approx \frac{u^2}{2}`, x => (Math.expm1(k * x) - k * x) / (m * x * x)],
+    [R`${kx} - \sin(${kx})`, R`${co(m)}x^3`, frac(k ** 3, 6 * m), R`u - \sin u \approx \frac{u^3}{6}`, x => (k * x - Math.sin(k * x)) / (m * x ** 3)],
+    [R`\tan(${kx}) - ${kx}`, R`${co(m)}x^3`, frac(k ** 3, 3 * m), R`\tan u - u \approx \frac{u^3}{3}`, x => (Math.tan(k * x) - k * x) / (m * x ** 3)],
+    [R`1 - \cos(${kx})`, R`x\sin(${cf(m)})`, frac(k * k, 2 * m), R`1 - \cos u \approx \frac{u^2}{2}`, x => (1 - Math.cos(k * x)) / (x * Math.sin(m * x))],
+    [R`\ln(1 + ${kx}) - ${kx}`, R`${co(m)}x^2`, frac(-k * k, 2 * m), R`\ln(1 + u) - u \approx -\frac{u^2}{2}`, x => (Math.log1p(k * x) - k * x) / (m * x * x)],
+  ];
+  const [num, den, ans, approx, f] = pick(forms);
+  return { q: R`Evaluate $${lim(0, R`\frac{${num}}{${den}}`)}$.`, answer: ans,
+    steps: [R`It is $\frac00$ at $x = 0$; one round of L'Hôpital is not enough, so expand to leading order instead.`, R`Use $${approx}$ with $u = ${kx}$.`, R`Divide by the denominator's leading term and let $x \to 0$: $${T(ans)}$.`],
+    hint: R`Apply L'Hôpital two or three times, or use Taylor expansions about $0$.`, chk: () => K.limit(f, 0) };
+},
+
+'Limits at infinity'() {
+  if (Math.random() < 0.5) {
+    const a = ri(1, 3), b = nz(-8, 8), e = nz(-8, 8), c1 = nz(-9, 9), c2 = nz(-9, 9);
+    if (b === e) return null;
+    const ans = frac(b - e, 2 * a);
+    return { q: R`Evaluate $${lim(R`\infty`, R`\left(\sqrt{${poly([a * a, b, c1])}} - \sqrt{${poly([a * a, e, c2])}}\right)`)}$.`, answer: ans,
+      steps: [R`Multiply by the conjugate: the numerator becomes $(${poly([a * a, b, c1])}) - (${poly([a * a, e, c2])}) = ${poly([b - e, c1 - c2])}$.`, R`The denominator is about $${a}x + ${a}x = ${2 * a}x$.`, R`Limit $= \frac{${b - e}}{${2 * a}} = ${T(ans)}$.`],
+      hint: 'Multiply by the conjugate; only the x-terms survive.', chk: () => K.limit(t => (Math.sqrt(a * a + b * t + c1 * t * t) - Math.sqrt(a * a + e * t + c2 * t * t)) / t, 0) };
+  }
+  const k = nz(-9, 9), ans = frac(k, 3);
+  return { q: R`Evaluate $${lim(R`\infty`, R`\left(\sqrt[3]{${poly([1, k, 0, 0])}} - x\right)`)}$.`, answer: ans,
+    steps: [R`Factor out $x$: $x\left(\sqrt[3]{1 + \frac{${k}}{x}} - 1\right)$.`, R`For small $u$, $\sqrt[3]{1 + u} \approx 1 + \frac{u}{3}$, so this is about $x\cdot\frac{${k}}{3x}$.`, R`Limit $= ${T(ans)}$.`],
+    hint: R`$\sqrt[3]{1+u} \approx 1 + \frac u3$ for small $u$.`, chk: () => K.limit(t => (Math.cbrt(1 + k * t) - 1) / t, 0) };
+},
+
+'Power rule'() {
+  if (Math.random() < 0.5) {
+    const a = nz(-4, 4), b = nz(-9, 9), s = ri(1, 3), p = s * s, ans = frac(3 * a * s ** 4 - b, 2 * s ** 3);
+    return { q: R`If $f(x) = \dfrac{${poly([a, 0, b])}}{\sqrt{x}}$, find $f'(${p})$.`, answer: ans,
+      steps: [R`Split: $f(x) = ${co(a)}x^{3/2} ${MM.sg(b, 'x^{-1/2}')}$.`, R`$f'(x) = ${T(frac(3 * a, 2))}x^{1/2} ${b < 0 ? '+' : '-'} ${T(frac(Math.abs(b), 2))}x^{-3/2}$.`, R`At $x = ${p}$ ($\sqrt x = ${s}$): $${T(frac(3 * a, 2))}\cdot ${s} ${b < 0 ? '+' : '-'} \frac{${Math.abs(b)}}{${2 * s ** 3}} = ${T(ans)}$.`],
+      hint: 'Divide each term by the root first, then use the power rule.', chk: () => K.deriv(x => (a * x * x + b) / Math.sqrt(x), p) };
+  }
+  const t = pick([1, 2, 3, -1, -2]), c = nz(-9, 9), ans = frac(4 * t ** 3 + c, 3 * t * t);
+  return { q: R`If $f(x) = \sqrt[3]{x}\,(${poly([1, c])})$, find $f'(${t ** 3})$.`, answer: ans,
+    steps: [R`$f(x) = x^{4/3} ${MM.sg(c, 'x^{1/3}')}$, so $f'(x) = \frac43x^{1/3} ${c < 0 ? '-' : '+'} \frac{${Math.abs(c)}}{3}x^{-2/3}$.`, R`At $x = ${t ** 3}$: $x^{1/3} = ${t}$, so $f' = \frac{${4 * t}}{3} ${c < 0 ? '-' : '+'} \frac{${Math.abs(c)}}{${3 * t * t}} = ${T(ans)}$.`],
+    hint: 'Expand into powers of x first.', chk: () => K.deriv(x => Math.cbrt(x) * (x + c), t ** 3) };
+},
+
+'Product rule'() {
+  if (Math.random() < 0.5) {
+    const cs = [ri(-3, 3), ri(-3, 3), ri(-3, 3), ri(-3, 3)], p = ri(-2, 2), v = cs.map(c => p + c);
+    if (v.filter(x => !x).length > 1) return null; // two zero factors would make the answer a trivial 0
+    const ans = v.reduce((s, _, i) => s + v.reduce((pr, w, j) => pr * (i === j ? 1 : w), 1), 0);
+    return { q: R`If $f(x) = ${cs.map(c => `(${poly([1, c])})`).join('')}$, find $f'(${p})$.`, answer: String(ans),
+      steps: [R`For a product of four factors, $f'$ is the sum of four terms, each skipping one factor (each factor has derivative $1$).`, R`At $x = ${p}$ the factors are $${v.join(', ')}$.`, R`Sum of the products of three at a time: $${ans}$.`],
+      hint: 'Differentiate one factor at a time and add; plug in before multiplying.', chk: () => K.deriv(x => cs.reduce((pr, c) => pr * (x + c), 1), p) };
+  }
+  const s = ri(1, 4), k = ri(-5, 5), p = s * s - k, ans = frac(3 * s * s - k, 2 * s);
+  return { q: R`If $f(x) = x\sqrt{${poly([1, k])}}$, find $f'(${p})$.`, answer: ans,
+    steps: [R`$f'(x) = \sqrt{${poly([1, k])}} + \frac{x}{2\sqrt{${poly([1, k])}}}$.`, R`At $x = ${p}$ the root is $${s}$: $f' = ${s} + \frac{${p}}{${2 * s}} = ${T(ans)}$.`],
+    hint: R`Product rule with $(\sqrt u)' = \frac{u'}{2\sqrt u}$.`, chk: () => K.deriv(x => x * Math.sqrt(x + k), p) };
+},
+
+'Quotient rule'() {
+  if (Math.random() < 0.5) {
+    const b = ri(1, 9), a = ri(-9, 9), p = nz(-3, 3);
+    if (a === b) return null;
+    const ans = frac(2 * p * (b - a), (p * p + b) ** 2);
+    return { q: R`If $f(x) = \dfrac{${poly([1, 0, a])}}{${poly([1, 0, b])}}$, find $f'(${p})$.`, answer: ans,
+      steps: [R`$f'(x) = \frac{2x(${poly([1, 0, b])}) - 2x(${poly([1, 0, a])})}{(${poly([1, 0, b])})^2} = \frac{${2 * (b - a)}x}{(${poly([1, 0, b])})^2}$.`, R`At $x = ${p}$: $\frac{${2 * (b - a) * p}}{${(p * p + b) ** 2}} = ${T(ans)}$.`],
+      hint: 'The x² terms cancel in the numerator of the quotient rule.', chk: () => K.deriv(x => (x * x + a) / (x * x + b), p) };
+  }
+  const c = ri(1, 9), s = ri(1, 3), ans = frac(c - s * s, 2 * s * (s * s + c) ** 2);
+  return { q: R`If $f(x) = \dfrac{\sqrt{x}}{${poly([1, c])}}$, find $f'(${s * s})$.`, answer: ans,
+    steps: [R`$f'(x) = \frac{\frac{1}{2\sqrt x}(${poly([1, c])}) - \sqrt x}{(${poly([1, c])})^2} = \frac{${c} - x}{2\sqrt x\,(${poly([1, c])})^2}$.`, R`At $x = ${s * s}$: $\frac{${c - s * s}}{${2 * s}\cdot ${(s * s + c) ** 2}} = ${T(ans)}$.`],
+    hint: 'Quotient rule, then multiply top and bottom by 2√x.', chk: () => K.deriv(x => Math.sqrt(x) / (x + c), s * s) };
+},
+
+'Chain rule'() {
+  const kind = ri(0, 3);
+  if (kind === 0) {
+    const n = ri(2, 4), s = ri(1, 3), ans = frac(n * (1 + s) ** (n - 1), 2 * s);
+    return { q: R`If $f(x) = \left(1 + \sqrt{x}\right)^{${n}}$, find $f'(${s * s})$.`, answer: ans,
+      steps: [R`$f'(x) = ${n}(1 + \sqrt x)^{${n - 1}}\cdot\frac{1}{2\sqrt x}$.`, R`At $x = ${s * s}$: $${n}\cdot${1 + s}^{${n - 1}}\cdot\frac{1}{${2 * s}} = ${T(ans)}$.`], hint: 'Outside derivative times inside derivative.', chk: () => K.deriv(x => (1 + Math.sqrt(x)) ** n, s * s) };
+  }
+  if (kind === 1) {
+    const p = ri(1, 3), s = ri(1, 6), c = s * s - p ** 3, ans = frac(3 * p * p, 2 * s);
+    return { q: R`If $f(x) = \sqrt{${xpow(3, c)}}$, find $f'(${p})$.`, answer: ans,
+      steps: [R`$f'(x) = \frac{3x^2}{2\sqrt{${xpow(3, c)}}}$.`, R`At $x = ${p}$ the root is $\sqrt{${s * s}} = ${s}$: $f' = \frac{${3 * p * p}}{${2 * s}} = ${T(ans)}$.`], hint: R`$(\sqrt u)' = \frac{u'}{2\sqrt u}$.`, chk: () => K.deriv(x => Math.sqrt(x ** 3 + c), p) };
+  }
+  if (kind === 2) {
+    const n = pick([3, 4, 6]), sin = Math.random() < 0.5, x0 = Math.PI / n;
+    const ans = nice(sin ? 3 * Math.sin(x0) ** 2 * Math.cos(x0) : -3 * Math.cos(x0) ** 2 * Math.sin(x0));
+    return { q: R`If $f(x) = ${sin ? R`\sin^3 x` : R`\cos^3 x`}$, find $f'\!\left(${T(pim(1, n))}\right)$.`, answer: ans,
+      steps: [sin ? R`$f'(x) = 3\sin^2 x\cos x$.` : R`$f'(x) = -3\cos^2 x\sin x$.`, R`At $x = ${T(pim(1, n))}$: $${T(ans)}$.`], hint: 'Power of a function: bring down the power, then multiply by the inside derivative.',
+      chk: () => K.deriv(x => (sin ? Math.sin(x) : Math.cos(x)) ** 3, x0) };
+  }
+  const k = nz(-5, 5), m = ri(1, 3), ans = k + 2 * m * k;
+  return { q: R`If $f(x) = e^{${poly([1, -k, 0])}} ${MM.sg(m, 'x^2')}$, find $f'(${k})$.`, answer: String(ans),
+    steps: [R`$f'(x) = (${poly([2, -k])})e^{${poly([1, -k, 0])}} + ${2 * m}x$.`, R`At $x = ${k}$ the exponent is $0$, so $e^0 = 1$: $f'(${k}) = ${k} + ${2 * m * k} = ${ans}$.`],
+    hint: R`$(e^u)' = u'e^u$; notice where the exponent is $0$.`, chk: () => K.deriv(x => Math.exp(x * x - k * x) + m * x * x, k) };
+},
+
+'Trig, exponential and log derivatives'() {
+  const kind = ri(0, 3), n = pick([3, 4, 6]), x0 = Math.PI / n, xT = T(pim(1, n));
+  const F = [
+    [R`\tan^2 x`, R`2\tan x\sec^2 x`, x => Math.tan(x) ** 2, 2 * Math.tan(x0) / Math.cos(x0) ** 2],
+    [R`\ln(\sec x + \tan x)`, R`\frac{\sec x\tan x + \sec^2 x}{\sec x + \tan x} = \sec x`, x => Math.log(1 / Math.cos(x) + Math.tan(x)), 1 / Math.cos(x0)],
+    [R`\ln\!\left(\frac{1 + \sin x}{1 - \sin x}\right)`, R`\frac{\cos x}{1 + \sin x} + \frac{\cos x}{1 - \sin x} = \frac{2}{\cos x}`, x => Math.log((1 + Math.sin(x)) / (1 - Math.sin(x))), 2 / Math.cos(x0)],
+    [R`\frac{\sin x}{1 + \cos x}`, R`\frac{\cos x(1 + \cos x) + \sin^2 x}{(1 + \cos x)^2} = \frac{1}{1 + \cos x}`, x => Math.sin(x) / (1 + Math.cos(x)), 1 / (1 + Math.cos(x0))],
+  ][kind];
+  const ans = nice(F[3]);
+  if (!ans) return null;
+  return { q: R`If $f(x) = ${F[0]}$, find $f'\!\left(${xT}\right)$.`, answer: ans,
+    steps: [R`$f'(x) = ${F[1]}$.`, R`At $x = ${xT}$: $${T(ans)}$.`], hint: 'Differentiate, then simplify with identities before substituting.', chk: () => K.deriv(F[2], x0) };
+},
+
+'Tangent lines'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const b = ri(-4, 4), c = ri(-6, 6), e = ri(-9, 9), p = ri(-3, 3), other = -b - 2 * p;
+    if (other === p) return null;
+    const f = x => x ** 3 + b * x * x + c * x + e;
+    return { q: R`The tangent to $y = ${poly([1, b, c, e])}$ at $x = ${p}$ meets the curve again. At what $x$?`, answer: String(other),
+      steps: [R`Curve minus tangent is a cubic with a double root at $x = ${p}$: $(x - ${par0(p)})^2(x - r)$.`, R`Its roots sum to $-${par0(b)}$ (Vieta), so $2(${p}) + r = ${-b}$.`, R`$r = ${other}$.`],
+      hint: 'The tangent point is a double root of curve minus tangent; use the sum of roots.',
+      chk: () => { const m = K.deriv(f, p), tl = x => f(p) + m * (x - p); return K.roots(x => f(x) - tl(x), -40, 40).filter(x => Math.abs(x - p) > 1e-3)[0]; } };
+  }
+  if (kind === 1) {
+    const k = nz(-9, 9), p = nz(-4, 4);
+    return { q: R`The tangent to $y = \dfrac{${k}}{x}$ at $x = ${p}$ forms a triangle with the coordinate axes. Find its area.`, answer: String(2 * Math.abs(k)),
+      steps: [R`Slope $-\frac{${k}}{${p * p}}$; the tangent is $y = -\frac{${k}}{${p * p}}x + \frac{${2 * k}}{${p}}$.`, R`Intercepts: $x = ${2 * p}$ and $y = ${T(frac(2 * k, p))}$.`, R`Area $= \frac12\cdot${Math.abs(2 * p)}\cdot${T(frac(Math.abs(2 * k), Math.abs(p)))} = ${2 * Math.abs(k)}$ (the same for every tangent point!).`],
+      hint: 'Find both intercepts of the tangent line.',
+      chk: () => { const f = x => k / x, m = K.deriv(f, p), yi = f(p) - m * p, xi = -yi / m; return Math.abs(xi * yi) / 2; } };
+  }
+  const a = nz(-2, 2), b = ri(-5, 5), c = ri(-9, 9), p = ri(-3, 3), m = 2 * a * p + b, y0 = a * p * p + b * p + c;
+  if (!m) return null;
+  const ans = frac(y0 * m + p, m);
+  return { q: R`Find the $y$-intercept of the normal line to $y = ${poly([a, b, c])}$ at $x = ${p}$.`, answer: ans,
+    steps: [R`Tangent slope $${m}$, so the normal slope is $${T(frac(-1, m))}$. Point $(${p}, ${y0})$.`, R`$y = ${y0} ${T(frac(-1, m)).startsWith('-') ? '' : '+'}${T(frac(-1, m))}(x - ${par0(p)})$; at $x = 0$: $y = ${y0} + ${T(frac(p, m))} = ${T(ans)}$.`],
+    hint: 'The normal is perpendicular to the tangent: slope −1/m.', chk: () => { const f = x => a * x * x + b * x + c; return f(p) + p / K.deriv(f, p); } };
+},
+
+'Critical points'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const h = ri(-3, 3), m = ri(1, 3), k = ri(-9, 9), sum = Math.random() < 0.5, cs = [1, -3 * h, 3 * h * h - 3 * m * m, -(h ** 3) + 3 * m * m * h + k];
+    const f = x => ((cs[0] * x + cs[1]) * x + cs[2]) * x + cs[3];
+    return { q: R`Find the ${sum ? 'sum' : 'difference (max minus min)'} of the local maximum and local minimum values of $f(x) = ${poly(cs)}$.`, answer: String(sum ? 2 * k : 4 * m ** 3),
+      steps: [R`$f'(x) = 3x^2 ${MM.sg(-6 * h, 'x')} ${MM.sg(3 * h * h - 3 * m * m)} = 3(x - ${par0(h)})^2 - ${3 * m * m}$, zero at $x = ${h} \pm ${m}$.`.replace(' + 0x', '').replace(' + 0 ', ' '), R`A cubic is symmetric about its inflection point $x = ${h}$, where $f(${h}) = ${k}$; the extremes are $${k} \pm ${2 * m ** 3}$.`, R`${sum ? 'Sum' : 'Difference'}: $${sum ? 2 * k : 4 * m ** 3}$.`],
+      hint: 'A cubic is point-symmetric about its inflection point.',
+      chk: () => { const v = K.roots(x => 3 * x * x + 2 * cs[1] * x + cs[2], -20, 20).map(f); return sum ? v[0] + v[1] : Math.abs(v[0] - v[1]); } };
+  }
+  if (kind === 1) {
+    const a = ri(2, 9);
+    return { q: R`Find the local maximum value of $f(x) = x + \dfrac{${a * a}}{x}$.`, answer: String(-2 * a),
+      steps: [R`$f'(x) = 1 - \frac{${a * a}}{x^2} = 0$ at $x = \pm ${a}$.`, R`$f'$ goes $+$ to $-$ at $x = -${a}$ (the local max), $-$ to $+$ at $x = ${a}$.`, R`$f(-${a}) = -${a} - ${a} = ${-2 * a}$ (smaller than the local min $${2 * a}$!).`],
+      hint: 'Check the negative critical point too.', chk: () => K.maxOn(x => x + a * a / x, -60, -0.05) };
+  }
+  const a = ri(1, 3), c = ri(-20, 20);
+  return { q: R`Find the minimum value of $f(x) = ${poly([1, 0, -2 * a * a, 0, c])}$.`, answer: String(c - a ** 4),
+    steps: [R`$f'(x) = 4x^3 - ${4 * a * a}x = 4x(x - ${a})(x + ${a})$.`, R`Minima at $x = \pm${a}$: $f(${a}) = ${a ** 4} - ${2 * a ** 4} ${MM.sg(c)} = ${c - a ** 4}$.`.replace(' + 0 =', ' ='), R`(Or: $f = (x^2 - ${a * a})^2 ${MM.sg(c - a ** 4)}$.)`],
+    hint: R`Complete the square in $x^2$.`, chk: () => K.minOn(x => x ** 4 - 2 * a * a * x * x + c, -10, 10) };
+},
+
+'Optimization'() {
+  const kind = ri(0, 3);
+  if (kind === 0) { const k = ri(1, 4), ans = rad(4 * k ** 3, 3, 9); return { q: R`A rectangle has its base on the $x$-axis and its top corners on $y = ${k * k} - x^2$. Find its largest possible area.`, answer: ans,
+    steps: [R`Corners $(\pm x, ${k * k} - x^2)$: $A = 2x(${k * k} - x^2)$.`, R`$A' = ${2 * k * k} - 6x^2 = 0$ gives $x = \frac{${k}}{\sqrt3}$.`, R`$A = \frac{${2 * k}}{\sqrt3}\cdot\frac{${2 * k * k}}{3} = ${T(ans)}$.`], hint: 'Area as a function of the half-width x.', chk: () => K.maxOn(x => 2 * x * (k * k - x * x), 0, k) }; }
+  if (kind === 1) { const a = ri(1, 10), ans = rad(1, 4 * a - 1, 2); return { q: R`Find the shortest distance from $(${a}, 0)$ to the curve $y = \sqrt{x}$.`, answer: ans,
+    steps: [R`$D^2 = (x - ${a})^2 + x$; minimize this instead.`, R`Derivative $2(x - ${a}) + 1 = 0$ gives $x = ${T(frac(2 * a - 1, 2))}$.`, R`$D^2 = \frac14 + ${T(frac(2 * a - 1, 2))} = ${T(frac(4 * a - 1, 4))}$, so $D = ${T(ans)}$.`], hint: 'Minimize the squared distance.', chk: () => Math.sqrt(K.minOn(x => (x - a) ** 2 + x, 0, a + 5)) }; }
+  if (kind === 2) { const t = ri(1, 5), V = 4 * t ** 3; return { q: R`An open-top box with a square base must hold $${V}$ cm³. What is the least possible surface area, in cm²?`, answer: String(12 * t * t),
+    steps: [R`Base $s$, height $\frac{${V}}{s^2}$: $S = s^2 + \frac{${4 * V}}{s}$.`, R`$S' = 2s - \frac{${4 * V}}{s^2} = 0$ gives $s^3 = ${2 * V}$, $s = ${2 * t}$.`, R`$S = ${4 * t * t} + ${8 * t * t} = ${12 * t * t}$.`], hint: 'Eliminate the height using the volume.', chk: () => K.minOn(s => s * s + 4 * V / s, 0.5, 60) }; }
+  const [A, B] = MM.shuffle(pick([[3, 4], [5, 12], [8, 15], [6, 8]])), c = ri(2, 20) * pick([-1, 1]), ans = frac(c * c, A * A + B * B);
+  return { q: R`Find the smallest value of $x^2 + y^2$ if $${A}x + ${B}y = ${c}$.`, answer: ans,
+    steps: [R`$x^2 + y^2$ is the squared distance from the origin to a point on the line.`, R`Distance from the origin to the line: $\frac{|${c}|}{\sqrt{${A * A} + ${B * B}}} = \frac{${Math.abs(c)}}{${Math.sqrt(A * A + B * B)}}$.`, R`Square it: $${T(ans)}$.`], hint: 'Interpret x² + y² geometrically.', chk: () => K.minOn(x => x * x + ((c - A * x) / B) ** 2, -20, 20) };
+},
+
+'Antiderivatives'() {
+  const kind = ri(0, 4);
+  if (kind === 0) {
+    const a = nz(-4, 4), ans = `x^3/3 ${2 * a < 0 ? '-' : '+'} ${Math.abs(2 * a)}x - ${a * a}/x`, tex = R`\frac{x^3}{3} ${2 * a < 0 ? '-' : '+'} ${Math.abs(2 * a)}x - \frac{${a * a}}{x}`;
+    return { q: R`Find an antiderivative of $f(x) = \dfrac{(${poly([1, 0, a])})^2}{x^2}$.`, answer: ans, answerTex: tex, mode: 'anti',
+      steps: [R`Expand and divide: $f(x) = x^2 ${MM.sg(2 * a)} + ${a * a}x^{-2}$.`, R`$F(x) = ${tex} + C$.`], hint: 'Expand the square, divide each term by x², then integrate.', chk: () => x => (x * x + a) ** 2 / (x * x) };
+  }
+  if (kind === 1) {
+    const k = nz(-6, 6), h = frac(k, 2);
+    return { q: R`Find an antiderivative of $f(x) = ${co(k)}xe^{x^2}$.`, answer: `(${h})e^(x^2)`, answerTex: R`${T(h) === '1' ? '' : T(h) === '-1' ? '-' : T(h)}e^{x^2}`, mode: 'anti',
+      steps: [R`Substitute $u = x^2$, $du = 2x\,dx$: $\int ${co(k)}xe^{x^2}dx = ${T(h)}\int e^u\,du$.`, R`$F(x) = ${T(h)}e^{x^2} + C$.`], hint: R`Spot $u = x^2$: its derivative $2x$ is already there.`, chk: () => x => k * x * Math.exp(x * x) };
+  }
+  if (kind === 2) {
+    const a = nz(-6, 6), h = frac(a, 2);
+    return { q: R`Find an antiderivative of $f(x) = ${co(a)}\tan x\sec^2 x$.`, answer: `(${h})tan(x)^2`, answerTex: R`${T(h)}\tan^2 x`, mode: 'anti',
+      steps: [R`Substitute $u = \tan x$, $du = \sec^2 x\,dx$: $\int ${co(a)}u\,du = ${T(h)}u^2$.`, R`$F(x) = ${T(h)}\tan^2 x + C$.`], hint: R`$\sec^2 x$ is the derivative of $\tan x$.`, chk: () => x => a * Math.tan(x) / Math.cos(x) ** 2 };
+  }
+  if (kind === 3) {
+    const c = nz(-6, 6), a = ri(1, 9), h = frac(c, 2);
+    return { q: R`Find an antiderivative of $f(x) = \dfrac{${co(c)}x}{${poly([1, 0, a])}}$.`, answer: `(${h})ln(x^2 + ${a})`, answerTex: R`${T(h)}\ln(${poly([1, 0, a])})`, mode: 'anti',
+      steps: [R`Substitute $u = ${poly([1, 0, a])}$, $du = 2x\,dx$: $${T(h)}\int\frac{du}{u}$.`, R`$F(x) = ${T(h)}\ln(${poly([1, 0, a])}) + C$.`], hint: R`The numerator is a multiple of the derivative of the denominator.`, chk: () => x => c * x / (x * x + a) };
+  }
+  const k = nz(-3, 3), q = frac(Math.abs(4 * k), 3);
+  return { q: R`Find an antiderivative of $f(x) = \left(\sqrt{x} ${k < 0 ? '-' : '+'} ${Math.abs(k)}\right)^2$.`, answer: `x^2/2 ${k < 0 ? '-' : '+'} (${q})x^(3/2) + ${k * k}x`,
+    answerTex: R`\frac{x^2}{2} ${k < 0 ? '-' : '+'} ${T(q)}x^{3/2} + ${k * k}x`, mode: 'anti',
+    steps: [R`Expand: $x ${MM.sg(2 * k)}x^{1/2} + ${k * k}$.`, R`$F(x) = \frac{x^2}{2} ${k < 0 ? '-' : '+'} ${T(q)}x^{3/2} + ${k * k}x + C$.`], hint: 'Expand first; never integrate a square directly.', chk: () => x => (Math.sqrt(x) + k) ** 2 };
+},
+
+'Definite integrals of polynomials'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const c = ri(1, 3), b = c + ri(1, 3), ans = frac(4 * c ** 3 + b ** 3 - 3 * c * c * b, 3), f = x => Math.abs(x * x - c * c);
+    return { q: R`Evaluate $\displaystyle\int_0^{${b}} \left|x^2 - ${c * c}\right|dx$.`, answer: ans,
+      steps: [R`Split at $x = ${c}$ where the sign changes.`, R`$\int_0^{${c}} (${c * c} - x^2)dx = ${T(frac(2 * c ** 3, 3))}$ and $\int_{${c}}^{${b}} (x^2 - ${c * c})dx = ${T(frac(b ** 3 - 3 * c * c * b + 2 * c ** 3, 3))}$.`, R`Total: $${T(ans)}$.`],
+      hint: 'Split the integral where the inside changes sign.', chk: () => K.simpson(f, 0, c) + K.simpson(f, c, b) };
+  }
+  if (kind === 1) {
+    const a = ri(1, 3), c5 = nz(-9, 9), c3 = nz(-9, 9), c1 = nz(-9, 9), q = nz(-6, 6), r = ri(-9, 9), ans = frac(2 * q * a ** 3 + 6 * r * a, 3);
+    return { q: R`Evaluate $\displaystyle\int_{-${a}}^{${a}} \left(${poly([c5, 0, c3, q, c1, r])}\right)dx$.`, answer: ans,
+      steps: [R`On a symmetric interval the odd powers integrate to $0$.`, R`Left: $\int_{-${a}}^{${a}} (${poly([q, 0, r])})dx = 2\left(\frac{${q}\cdot${a ** 3}}{3} ${MM.sg(r * a)}\right)$.`.replace(' + 0\\right', '\\right'), R`$= ${T(ans)}$.`],
+      hint: 'Odd functions vanish on [−a, a].', chk: () => K.simpson(x => c5 * x ** 5 + c3 * x ** 3 + q * x * x + c1 * x + r, -a, a) };
+  }
+  const a = ri(0, 2), b = a + ri(1, 3), c = pick([-3, -2, -1, 4, 5, 6].filter(v => v < a || v > b)), F6 = x => 2 * x ** 3 + 3 * c * x * x + 6 * c * c * x, ans = frac(F6(b) - F6(a), 6);
+  return { q: R`Evaluate $\displaystyle\int_{${a}}^{${b}} \frac{${xpow(3, -(c ** 3))}}{${poly([1, -c])}}\,dx$.`, answer: ans,
+    steps: [R`Factor: $${xpow(3, -(c ** 3))} = (${poly([1, -c])})(${poly([1, c, c * c])})$, so the integrand is $${poly([1, c, c * c])}$.`, R`Antiderivative $\frac{x^3}{3} ${MM.sg(c, R`\frac{x^2}{2}`)} ${MM.sg(c * c, 'x')}$.`.replace(R`- 1\frac`, R`-\frac`).replace(R`+ 1\frac`, R`+\frac`), R`Evaluate from $${a}$ to $${b}$: $${T(ans)}$.`],
+    hint: 'Difference of cubes, then integrate the quadratic.', chk: () => K.simpson(x => (x ** 3 - c ** 3) / (x - c), a, b) };
+},
+
+'Area under and between curves'() {
+  const kind = ri(0, 3);
+  if (kind === 0) { const r = ri(-3, 2), s = r + ri(1, 4), ans = frac((s - r) ** 3, 6); return { q: R`Find the area enclosed by $y = x^2$ and $y = ${poly([r + s, -r * s])}$.`, answer: ans,
+    steps: [R`They meet where $x^2 - ${par0(r + s)}x + ${par0(r * s)} = 0$: $x = ${r}, ${s}$.`, R`Area $= \int_{${r}}^{${s}} (x - ${par0(r)})(${s} - x)\,dx = \frac{(${s} - ${par0(r)})^3}{6} = ${T(ans)}$.`], hint: R`For a parabola and a chord: area $= \frac{|a|(\beta - \alpha)^3}{6}$.`, chk: () => K.simpson(x => Math.abs((r + s) * x - r * s - x * x), r, s) }; }
+  if (kind === 1) { const k = ri(1, 3), f = x => Math.abs(x ** 3 - k * k * x); return { q: R`Find the total area enclosed between $y = x^3$ and $y = ${cf(k * k)}$.`, answer: frac(k ** 4, 2),
+    steps: [R`They meet at $x = 0, \pm${k}$; by symmetry take twice the right lobe.`, R`$2\int_0^{${k}} (${cf(k * k)} - x^3)dx = 2\left(\frac{${k ** 4}}{2} - \frac{${k ** 4}}{4}\right) = ${T(frac(k ** 4, 2))}$.`], hint: 'Two lobes; use symmetry.', chk: () => K.simpson(f, -k, 0) + K.simpson(f, 0, k) }; }
+  if (kind === 2) { const m = ri(1, 3); return { q: R`Find the area enclosed by $y = x^2$ and $y = ${2 * m * m} - x^2$.`, answer: frac(8 * m ** 3, 3),
+    steps: [R`They meet where $2x^2 = ${2 * m * m}$: $x = \pm${m}$.`, R`$\int_{-${m}}^{${m}} (${2 * m * m} - 2x^2)dx = ${4 * m ** 3} - \frac{${4 * m ** 3}}{3} = ${T(frac(8 * m ** 3, 3))}$.`], hint: 'Top minus bottom between the intersections.', chk: () => K.simpson(x => 2 * m * m - 2 * x * x, -m, m) }; }
+  const k = ri(1, 4);
+  return { q: R`Find the area enclosed by $y = \sqrt{x}$ and $y = ${k === 1 ? 'x' : R`\frac{x}{${k}}`}$.`, answer: frac(k ** 3, 6),
+    steps: [R`They meet where $\sqrt x = \frac{x}{${k}}$: $x = 0, ${k * k}$.`, R`$\int_0^{${k * k}} \left(\sqrt x - \frac{x}{${k}}\right)dx = \frac23\cdot${k ** 3} - \frac{${k ** 4}}{${2 * k}} = ${T(frac(k ** 3, 6))}$.`], hint: 'Find the intersections first.', chk: () => K.simpson(x => Math.sqrt(x) - x / k, 0, k * k) };
+},
+
+'Integrals of trig, exponential and 1/x'() {
+  const kind = ri(0, 4);
+  if (kind === 0) { const n = ri(2, 5); return { q: R`Evaluate $\displaystyle\int_0^{\pi/2} \sin x\cos^{${n}} x\,dx$.`, answer: frac(1, n + 1),
+    steps: [R`Let $u = \cos x$, $du = -\sin x\,dx$; $x: 0 \to \frac\pi2$ means $u: 1 \to 0$.`, R`$\int_0^1 u^{${n}}du = \frac{1}{${n + 1}}$.`], hint: 'Substitute u = cos x.', chk: () => K.simpson(x => Math.sin(x) * Math.cos(x) ** n, 0, Math.PI / 2) }; }
+  if (kind === 1) { const n = ri(1, 2), m = ri(1, 3), ans = frac(m ** (n + 1), n + 1); return { q: R`Evaluate $\displaystyle\int_1^{e^{${m}}} \frac{${n === 1 ? R`\ln x` : R`(\ln x)^{${n}}`}}{x}\,dx$.`, answer: ans,
+    steps: [R`Let $u = \ln x$, $du = \frac{dx}{x}$; $u$ runs from $0$ to $${m}$.`, R`$\int_0^{${m}} u^{${n}}du = \frac{${m}^{${n + 1}}}{${n + 1}} = ${T(ans)}$.`], hint: R`Substitute $u = \ln x$.`, chk: () => K.simpson(x => Math.log(x) ** n / x, 1, Math.exp(m)) }; }
+  if (kind === 2) { const A = ri(1, 6); return { q: R`Evaluate $\displaystyle\int_0^{\pi/2} ${co(A)}\sin^2 x\,dx$.`, answer: pim(A, 4),
+    steps: [R`$\sin^2 x = \frac{1 - \cos 2x}{2}$.`, R`$${A}\left[\frac x2 - \frac{\sin 2x}{4}\right]_0^{\pi/2} = ${A}\cdot\frac{\pi}{4} = ${T(pim(A, 4))}$.`], hint: 'Use the double angle identity to remove the square.', chk: () => K.simpson(x => A * Math.sin(x) ** 2, 0, Math.PI / 2) }; }
+  if (kind === 3) { const k = ri(2, 6), fn = pick(['sin', 'cos']); return { q: R`Evaluate $\displaystyle\int_0^{\pi} \left|${'\\' + fn}(${k}x)\right|dx$.`, answer: '2',
+    steps: [R`On $[0, \pi]$, $${k}x$ covers $${k}$ half-periods, each contributing the same area.`, R`One hump: $\int_0^{\pi/${k}} \sin(${k}x)\,dx = \frac{2}{${k}}$.`, R`Total: $${k}\cdot\frac{2}{${k}} = 2$.`], hint: 'Count humps; each has the same area.', chk: () => K.simpson(x => Math.abs(Math[fn](k * x)), 0, Math.PI, 60000) }; }
+  const k = ri(1, 6), n = pick([3, 4]), ans = n === 3 ? String(k) : `-${k}+${co(k)}√2`;
+  return { q: R`Evaluate $\displaystyle\int_0^{\pi/${n}} ${co(k)}\sec x\tan x\,dx$.`, answer: ans,
+    steps: [R`$\frac{d}{dx}\sec x = \sec x\tan x$.`, R`$${k}\left[\sec x\right]_0^{\pi/${n}} = ${k}(${T(nice(1 / Math.cos(Math.PI / n)))} - 1) = ${T(ans)}$.`], hint: R`Recognize the derivative of $\sec x$.`, chk: () => K.simpson(x => k * Math.tan(x) / Math.cos(x), 0, Math.PI / n) };
+},
+};
+const par0 = n => n < 0 ? `(${n})` : String(n);
+for (const t of templates) t.hard = HARD[t.name];
 
 MM.gens.calc = { name: 'Calculus', templates };
 })();

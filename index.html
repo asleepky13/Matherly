@@ -124,7 +124,7 @@ const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b,
 const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const C = (n, k) => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return Math.round(r); };
 const fact = n => n <= 1 ? 1 : n * fact(n - 1);
-const lv = (d, ...opts) => opts[Math.min(d, opts.length) - 1]; // pick by difficulty 1..3
+const lv = (d, ...opts) => opts[Math.min(d, opts.length) - 1]; // pick by tier 1..3 (gen tiers; Practice Easy/Medium = tiers 2/3)
 
 // ---------- ascii answer formatting ----------
 function frac(n, d = 1) {
@@ -329,8 +329,9 @@ function generate(topic, d, tIdx) {
   const set = MM.gens[topic];
   for (let tries = 0; tries < 50; tries++) {
     const tpl = tIdx == null ? pick(set.templates) : set.templates[tIdx];
-    const q = tpl.gen(d);
-    if (q) { const out = finalize(q, topic, d); out.template = tpl.name; return out; }
+    // Easy/Medium reuse the old Medium/Hard tiers; Hard is each template's own much harder variant
+    const q = d >= 3 ? tpl.hard() : tpl.gen(d + 1);
+    if (q) { const out = finalize(q, topic, d); out.template = tpl.name; if (q.chk) out.chk = q.chk; return out; }
   }
   throw Error('generator failed: ' + topic);
 }
@@ -385,7 +386,7 @@ Object.assign(MM, { TOPICS, addBank, chk, ri, pick, nz, gcd, shuffle, C, fact, l
 (function () {
 'use strict';
 const MM = globalThis.MM;
-const { ri, pick, nz, lv, frac, nice, cf, poly, T } = MM;
+const { ri, pick, nz, lv, frac, nice, cf, poly, T, pim, rad } = MM;
 const R = String.raw;
 const lim = (a, e) => R`\displaystyle\lim_{x\to ${a}} ${e}`;
 const co = k => k === 1 ? '' : k === -1 ? '-' : String(k); // coefficient prefix
@@ -668,6 +669,274 @@ const templates = [
 } },
 ];
 
+// ---------- Hard tier: multi-step versions. Each chk() recomputes the answer numerically. ----------
+const K = MM.chk, xpow = (n, c) => poly([1, ...Array(n - 1).fill(0), c]); // x^n + c
+const HARD = {
+'Limit by factoring'() {
+  if (Math.random() < 0.5) {
+    const a = pick([-2, -1, 1, 2]), [n, m] = MM.shuffle([2, 3, 4, 5]), ans = frac(n * a ** (n - 1), m * a ** (m - 1));
+    return { q: R`Evaluate $${lim(a, R`\frac{${xpow(n, -(a ** n))}}{${xpow(m, -(a ** m))}}`)}$.`, answer: ans,
+      steps: [R`Both top and bottom vanish at $x = ${a}$, so both have a factor $${poly([1, -a])}$.`, R`$x^k - a^k = (x - a)(x^{k-1} + ax^{k-2} + \cdots + a^{k-1})$, and the second factor equals $ka^{k-1}$ at $x = a$.`, R`Limit $= \frac{${n}(${a})^{${n - 1}}}{${m}(${a})^{${m - 1}}} = ${T(ans)}$.`],
+      hint: R`Cancel $x - a$ from both, or think of each as a derivative of $x^k$ at $a$.`, chk: () => K.limit(x => (x ** n - a ** n) / (x ** m - a ** m), a) };
+  }
+  const s = ri(2, 5), p = nz(-4, 4), k = s * s - p, ans = frac(1, 4 * s * p);
+  return { q: R`Evaluate $${lim(p, R`\frac{\sqrt{${poly([1, k])}} - ${s}}{x^2 - ${p * p}}`)}$.`, answer: ans,
+    steps: [R`At $x = ${p}$: $\sqrt{${s * s}} - ${s} = 0$ over $0$.`, R`Multiply by the conjugate: $\frac{(${poly([1, k])}) - ${s * s}}{(x^2 - ${p * p})(\sqrt{${poly([1, k])}} + ${s})} = \frac{1}{(${poly([1, p])})(\sqrt{${poly([1, k])}} + ${s})}$.`, R`At $x = ${p}$: $\frac{1}{(${2 * p})(${2 * s})} = ${T(ans)}$.`],
+    hint: 'Rationalize the numerator, then factor the difference of squares.', chk: () => K.limit(x => (Math.sqrt(x + k) - s) / (x * x - p * p), p) };
+},
+
+"L'Hôpital / standard limits"() {
+  const k = ri(1, 3), m = ri(1, 4), kx = cf(k);
+  const forms = [
+    [R`e^{${kx}} - 1 - ${kx}`, R`${co(m)}x^2`, frac(k * k, 2 * m), R`e^u - 1 - u \approx \frac{u^2}{2}`, x => (Math.expm1(k * x) - k * x) / (m * x * x)],
+    [R`${kx} - \sin(${kx})`, R`${co(m)}x^3`, frac(k ** 3, 6 * m), R`u - \sin u \approx \frac{u^3}{6}`, x => (k * x - Math.sin(k * x)) / (m * x ** 3)],
+    [R`\tan(${kx}) - ${kx}`, R`${co(m)}x^3`, frac(k ** 3, 3 * m), R`\tan u - u \approx \frac{u^3}{3}`, x => (Math.tan(k * x) - k * x) / (m * x ** 3)],
+    [R`1 - \cos(${kx})`, R`x\sin(${cf(m)})`, frac(k * k, 2 * m), R`1 - \cos u \approx \frac{u^2}{2}`, x => (1 - Math.cos(k * x)) / (x * Math.sin(m * x))],
+    [R`\ln(1 + ${kx}) - ${kx}`, R`${co(m)}x^2`, frac(-k * k, 2 * m), R`\ln(1 + u) - u \approx -\frac{u^2}{2}`, x => (Math.log1p(k * x) - k * x) / (m * x * x)],
+  ];
+  const [num, den, ans, approx, f] = pick(forms);
+  return { q: R`Evaluate $${lim(0, R`\frac{${num}}{${den}}`)}$.`, answer: ans,
+    steps: [R`It is $\frac00$ at $x = 0$; one round of L'Hôpital is not enough, so expand to leading order instead.`, R`Use $${approx}$ with $u = ${kx}$.`, R`Divide by the denominator's leading term and let $x \to 0$: $${T(ans)}$.`],
+    hint: R`Apply L'Hôpital two or three times, or use Taylor expansions about $0$.`, chk: () => K.limit(f, 0) };
+},
+
+'Limits at infinity'() {
+  if (Math.random() < 0.5) {
+    const a = ri(1, 3), b = nz(-8, 8), e = nz(-8, 8), c1 = nz(-9, 9), c2 = nz(-9, 9);
+    if (b === e) return null;
+    const ans = frac(b - e, 2 * a);
+    return { q: R`Evaluate $${lim(R`\infty`, R`\left(\sqrt{${poly([a * a, b, c1])}} - \sqrt{${poly([a * a, e, c2])}}\right)`)}$.`, answer: ans,
+      steps: [R`Multiply by the conjugate: the numerator becomes $(${poly([a * a, b, c1])}) - (${poly([a * a, e, c2])}) = ${poly([b - e, c1 - c2])}$.`, R`The denominator is about $${a}x + ${a}x = ${2 * a}x$.`, R`Limit $= \frac{${b - e}}{${2 * a}} = ${T(ans)}$.`],
+      hint: 'Multiply by the conjugate; only the x-terms survive.', chk: () => K.limit(t => (Math.sqrt(a * a + b * t + c1 * t * t) - Math.sqrt(a * a + e * t + c2 * t * t)) / t, 0) };
+  }
+  const k = nz(-9, 9), ans = frac(k, 3);
+  return { q: R`Evaluate $${lim(R`\infty`, R`\left(\sqrt[3]{${poly([1, k, 0, 0])}} - x\right)`)}$.`, answer: ans,
+    steps: [R`Factor out $x$: $x\left(\sqrt[3]{1 + \frac{${k}}{x}} - 1\right)$.`, R`For small $u$, $\sqrt[3]{1 + u} \approx 1 + \frac{u}{3}$, so this is about $x\cdot\frac{${k}}{3x}$.`, R`Limit $= ${T(ans)}$.`],
+    hint: R`$\sqrt[3]{1+u} \approx 1 + \frac u3$ for small $u$.`, chk: () => K.limit(t => (Math.cbrt(1 + k * t) - 1) / t, 0) };
+},
+
+'Power rule'() {
+  if (Math.random() < 0.5) {
+    const a = nz(-4, 4), b = nz(-9, 9), s = ri(1, 3), p = s * s, ans = frac(3 * a * s ** 4 - b, 2 * s ** 3);
+    return { q: R`If $f(x) = \dfrac{${poly([a, 0, b])}}{\sqrt{x}}$, find $f'(${p})$.`, answer: ans,
+      steps: [R`Split: $f(x) = ${co(a)}x^{3/2} ${MM.sg(b, 'x^{-1/2}')}$.`, R`$f'(x) = ${T(frac(3 * a, 2))}x^{1/2} ${b < 0 ? '+' : '-'} ${T(frac(Math.abs(b), 2))}x^{-3/2}$.`, R`At $x = ${p}$ ($\sqrt x = ${s}$): $${T(frac(3 * a, 2))}\cdot ${s} ${b < 0 ? '+' : '-'} \frac{${Math.abs(b)}}{${2 * s ** 3}} = ${T(ans)}$.`],
+      hint: 'Divide each term by the root first, then use the power rule.', chk: () => K.deriv(x => (a * x * x + b) / Math.sqrt(x), p) };
+  }
+  const t = pick([1, 2, 3, -1, -2]), c = nz(-9, 9), ans = frac(4 * t ** 3 + c, 3 * t * t);
+  return { q: R`If $f(x) = \sqrt[3]{x}\,(${poly([1, c])})$, find $f'(${t ** 3})$.`, answer: ans,
+    steps: [R`$f(x) = x^{4/3} ${MM.sg(c, 'x^{1/3}')}$, so $f'(x) = \frac43x^{1/3} ${c < 0 ? '-' : '+'} \frac{${Math.abs(c)}}{3}x^{-2/3}$.`, R`At $x = ${t ** 3}$: $x^{1/3} = ${t}$, so $f' = \frac{${4 * t}}{3} ${c < 0 ? '-' : '+'} \frac{${Math.abs(c)}}{${3 * t * t}} = ${T(ans)}$.`],
+    hint: 'Expand into powers of x first.', chk: () => K.deriv(x => Math.cbrt(x) * (x + c), t ** 3) };
+},
+
+'Product rule'() {
+  if (Math.random() < 0.5) {
+    const cs = [ri(-3, 3), ri(-3, 3), ri(-3, 3), ri(-3, 3)], p = ri(-2, 2), v = cs.map(c => p + c);
+    if (v.filter(x => !x).length > 1) return null; // two zero factors would make the answer a trivial 0
+    const ans = v.reduce((s, _, i) => s + v.reduce((pr, w, j) => pr * (i === j ? 1 : w), 1), 0);
+    return { q: R`If $f(x) = ${cs.map(c => `(${poly([1, c])})`).join('')}$, find $f'(${p})$.`, answer: String(ans),
+      steps: [R`For a product of four factors, $f'$ is the sum of four terms, each skipping one factor (each factor has derivative $1$).`, R`At $x = ${p}$ the factors are $${v.join(', ')}$.`, R`Sum of the products of three at a time: $${ans}$.`],
+      hint: 'Differentiate one factor at a time and add; plug in before multiplying.', chk: () => K.deriv(x => cs.reduce((pr, c) => pr * (x + c), 1), p) };
+  }
+  const s = ri(1, 4), k = ri(-5, 5), p = s * s - k, ans = frac(3 * s * s - k, 2 * s);
+  return { q: R`If $f(x) = x\sqrt{${poly([1, k])}}$, find $f'(${p})$.`, answer: ans,
+    steps: [R`$f'(x) = \sqrt{${poly([1, k])}} + \frac{x}{2\sqrt{${poly([1, k])}}}$.`, R`At $x = ${p}$ the root is $${s}$: $f' = ${s} + \frac{${p}}{${2 * s}} = ${T(ans)}$.`],
+    hint: R`Product rule with $(\sqrt u)' = \frac{u'}{2\sqrt u}$.`, chk: () => K.deriv(x => x * Math.sqrt(x + k), p) };
+},
+
+'Quotient rule'() {
+  if (Math.random() < 0.5) {
+    const b = ri(1, 9), a = ri(-9, 9), p = nz(-3, 3);
+    if (a === b) return null;
+    const ans = frac(2 * p * (b - a), (p * p + b) ** 2);
+    return { q: R`If $f(x) = \dfrac{${poly([1, 0, a])}}{${poly([1, 0, b])}}$, find $f'(${p})$.`, answer: ans,
+      steps: [R`$f'(x) = \frac{2x(${poly([1, 0, b])}) - 2x(${poly([1, 0, a])})}{(${poly([1, 0, b])})^2} = \frac{${2 * (b - a)}x}{(${poly([1, 0, b])})^2}$.`, R`At $x = ${p}$: $\frac{${2 * (b - a) * p}}{${(p * p + b) ** 2}} = ${T(ans)}$.`],
+      hint: 'The x² terms cancel in the numerator of the quotient rule.', chk: () => K.deriv(x => (x * x + a) / (x * x + b), p) };
+  }
+  const c = ri(1, 9), s = ri(1, 3), ans = frac(c - s * s, 2 * s * (s * s + c) ** 2);
+  return { q: R`If $f(x) = \dfrac{\sqrt{x}}{${poly([1, c])}}$, find $f'(${s * s})$.`, answer: ans,
+    steps: [R`$f'(x) = \frac{\frac{1}{2\sqrt x}(${poly([1, c])}) - \sqrt x}{(${poly([1, c])})^2} = \frac{${c} - x}{2\sqrt x\,(${poly([1, c])})^2}$.`, R`At $x = ${s * s}$: $\frac{${c - s * s}}{${2 * s}\cdot ${(s * s + c) ** 2}} = ${T(ans)}$.`],
+    hint: 'Quotient rule, then multiply top and bottom by 2√x.', chk: () => K.deriv(x => Math.sqrt(x) / (x + c), s * s) };
+},
+
+'Chain rule'() {
+  const kind = ri(0, 3);
+  if (kind === 0) {
+    const n = ri(2, 4), s = ri(1, 3), ans = frac(n * (1 + s) ** (n - 1), 2 * s);
+    return { q: R`If $f(x) = \left(1 + \sqrt{x}\right)^{${n}}$, find $f'(${s * s})$.`, answer: ans,
+      steps: [R`$f'(x) = ${n}(1 + \sqrt x)^{${n - 1}}\cdot\frac{1}{2\sqrt x}$.`, R`At $x = ${s * s}$: $${n}\cdot${1 + s}^{${n - 1}}\cdot\frac{1}{${2 * s}} = ${T(ans)}$.`], hint: 'Outside derivative times inside derivative.', chk: () => K.deriv(x => (1 + Math.sqrt(x)) ** n, s * s) };
+  }
+  if (kind === 1) {
+    const p = ri(1, 3), s = ri(1, 6), c = s * s - p ** 3, ans = frac(3 * p * p, 2 * s);
+    return { q: R`If $f(x) = \sqrt{${xpow(3, c)}}$, find $f'(${p})$.`, answer: ans,
+      steps: [R`$f'(x) = \frac{3x^2}{2\sqrt{${xpow(3, c)}}}$.`, R`At $x = ${p}$ the root is $\sqrt{${s * s}} = ${s}$: $f' = \frac{${3 * p * p}}{${2 * s}} = ${T(ans)}$.`], hint: R`$(\sqrt u)' = \frac{u'}{2\sqrt u}$.`, chk: () => K.deriv(x => Math.sqrt(x ** 3 + c), p) };
+  }
+  if (kind === 2) {
+    const n = pick([3, 4, 6]), sin = Math.random() < 0.5, x0 = Math.PI / n;
+    const ans = nice(sin ? 3 * Math.sin(x0) ** 2 * Math.cos(x0) : -3 * Math.cos(x0) ** 2 * Math.sin(x0));
+    return { q: R`If $f(x) = ${sin ? R`\sin^3 x` : R`\cos^3 x`}$, find $f'\!\left(${T(pim(1, n))}\right)$.`, answer: ans,
+      steps: [sin ? R`$f'(x) = 3\sin^2 x\cos x$.` : R`$f'(x) = -3\cos^2 x\sin x$.`, R`At $x = ${T(pim(1, n))}$: $${T(ans)}$.`], hint: 'Power of a function: bring down the power, then multiply by the inside derivative.',
+      chk: () => K.deriv(x => (sin ? Math.sin(x) : Math.cos(x)) ** 3, x0) };
+  }
+  const k = nz(-5, 5), m = ri(1, 3), ans = k + 2 * m * k;
+  return { q: R`If $f(x) = e^{${poly([1, -k, 0])}} ${MM.sg(m, 'x^2')}$, find $f'(${k})$.`, answer: String(ans),
+    steps: [R`$f'(x) = (${poly([2, -k])})e^{${poly([1, -k, 0])}} + ${2 * m}x$.`, R`At $x = ${k}$ the exponent is $0$, so $e^0 = 1$: $f'(${k}) = ${k} + ${2 * m * k} = ${ans}$.`],
+    hint: R`$(e^u)' = u'e^u$; notice where the exponent is $0$.`, chk: () => K.deriv(x => Math.exp(x * x - k * x) + m * x * x, k) };
+},
+
+'Trig, exponential and log derivatives'() {
+  const kind = ri(0, 3), n = pick([3, 4, 6]), x0 = Math.PI / n, xT = T(pim(1, n));
+  const F = [
+    [R`\tan^2 x`, R`2\tan x\sec^2 x`, x => Math.tan(x) ** 2, 2 * Math.tan(x0) / Math.cos(x0) ** 2],
+    [R`\ln(\sec x + \tan x)`, R`\frac{\sec x\tan x + \sec^2 x}{\sec x + \tan x} = \sec x`, x => Math.log(1 / Math.cos(x) + Math.tan(x)), 1 / Math.cos(x0)],
+    [R`\ln\!\left(\frac{1 + \sin x}{1 - \sin x}\right)`, R`\frac{\cos x}{1 + \sin x} + \frac{\cos x}{1 - \sin x} = \frac{2}{\cos x}`, x => Math.log((1 + Math.sin(x)) / (1 - Math.sin(x))), 2 / Math.cos(x0)],
+    [R`\frac{\sin x}{1 + \cos x}`, R`\frac{\cos x(1 + \cos x) + \sin^2 x}{(1 + \cos x)^2} = \frac{1}{1 + \cos x}`, x => Math.sin(x) / (1 + Math.cos(x)), 1 / (1 + Math.cos(x0))],
+  ][kind];
+  const ans = nice(F[3]);
+  if (!ans) return null;
+  return { q: R`If $f(x) = ${F[0]}$, find $f'\!\left(${xT}\right)$.`, answer: ans,
+    steps: [R`$f'(x) = ${F[1]}$.`, R`At $x = ${xT}$: $${T(ans)}$.`], hint: 'Differentiate, then simplify with identities before substituting.', chk: () => K.deriv(F[2], x0) };
+},
+
+'Tangent lines'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const b = ri(-4, 4), c = ri(-6, 6), e = ri(-9, 9), p = ri(-3, 3), other = -b - 2 * p;
+    if (other === p) return null;
+    const f = x => x ** 3 + b * x * x + c * x + e;
+    return { q: R`The tangent to $y = ${poly([1, b, c, e])}$ at $x = ${p}$ meets the curve again. At what $x$?`, answer: String(other),
+      steps: [R`Curve minus tangent is a cubic with a double root at $x = ${p}$: $(x - ${par0(p)})^2(x - r)$.`, R`Its roots sum to $-${par0(b)}$ (Vieta), so $2(${p}) + r = ${-b}$.`, R`$r = ${other}$.`],
+      hint: 'The tangent point is a double root of curve minus tangent; use the sum of roots.',
+      chk: () => { const m = K.deriv(f, p), tl = x => f(p) + m * (x - p); return K.roots(x => f(x) - tl(x), -40, 40).filter(x => Math.abs(x - p) > 1e-3)[0]; } };
+  }
+  if (kind === 1) {
+    const k = nz(-9, 9), p = nz(-4, 4);
+    return { q: R`The tangent to $y = \dfrac{${k}}{x}$ at $x = ${p}$ forms a triangle with the coordinate axes. Find its area.`, answer: String(2 * Math.abs(k)),
+      steps: [R`Slope $-\frac{${k}}{${p * p}}$; the tangent is $y = -\frac{${k}}{${p * p}}x + \frac{${2 * k}}{${p}}$.`, R`Intercepts: $x = ${2 * p}$ and $y = ${T(frac(2 * k, p))}$.`, R`Area $= \frac12\cdot${Math.abs(2 * p)}\cdot${T(frac(Math.abs(2 * k), Math.abs(p)))} = ${2 * Math.abs(k)}$ (the same for every tangent point!).`],
+      hint: 'Find both intercepts of the tangent line.',
+      chk: () => { const f = x => k / x, m = K.deriv(f, p), yi = f(p) - m * p, xi = -yi / m; return Math.abs(xi * yi) / 2; } };
+  }
+  const a = nz(-2, 2), b = ri(-5, 5), c = ri(-9, 9), p = ri(-3, 3), m = 2 * a * p + b, y0 = a * p * p + b * p + c;
+  if (!m) return null;
+  const ans = frac(y0 * m + p, m);
+  return { q: R`Find the $y$-intercept of the normal line to $y = ${poly([a, b, c])}$ at $x = ${p}$.`, answer: ans,
+    steps: [R`Tangent slope $${m}$, so the normal slope is $${T(frac(-1, m))}$. Point $(${p}, ${y0})$.`, R`$y = ${y0} ${T(frac(-1, m)).startsWith('-') ? '' : '+'}${T(frac(-1, m))}(x - ${par0(p)})$; at $x = 0$: $y = ${y0} + ${T(frac(p, m))} = ${T(ans)}$.`],
+    hint: 'The normal is perpendicular to the tangent: slope −1/m.', chk: () => { const f = x => a * x * x + b * x + c; return f(p) + p / K.deriv(f, p); } };
+},
+
+'Critical points'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const h = ri(-3, 3), m = ri(1, 3), k = ri(-9, 9), sum = Math.random() < 0.5, cs = [1, -3 * h, 3 * h * h - 3 * m * m, -(h ** 3) + 3 * m * m * h + k];
+    const f = x => ((cs[0] * x + cs[1]) * x + cs[2]) * x + cs[3];
+    return { q: R`Find the ${sum ? 'sum' : 'difference (max minus min)'} of the local maximum and local minimum values of $f(x) = ${poly(cs)}$.`, answer: String(sum ? 2 * k : 4 * m ** 3),
+      steps: [R`$f'(x) = 3x^2 ${MM.sg(-6 * h, 'x')} ${MM.sg(3 * h * h - 3 * m * m)} = 3(x - ${par0(h)})^2 - ${3 * m * m}$, zero at $x = ${h} \pm ${m}$.`.replace(' + 0x', '').replace(' + 0 ', ' '), R`A cubic is symmetric about its inflection point $x = ${h}$, where $f(${h}) = ${k}$; the extremes are $${k} \pm ${2 * m ** 3}$.`, R`${sum ? 'Sum' : 'Difference'}: $${sum ? 2 * k : 4 * m ** 3}$.`],
+      hint: 'A cubic is point-symmetric about its inflection point.',
+      chk: () => { const v = K.roots(x => 3 * x * x + 2 * cs[1] * x + cs[2], -20, 20).map(f); return sum ? v[0] + v[1] : Math.abs(v[0] - v[1]); } };
+  }
+  if (kind === 1) {
+    const a = ri(2, 9);
+    return { q: R`Find the local maximum value of $f(x) = x + \dfrac{${a * a}}{x}$.`, answer: String(-2 * a),
+      steps: [R`$f'(x) = 1 - \frac{${a * a}}{x^2} = 0$ at $x = \pm ${a}$.`, R`$f'$ goes $+$ to $-$ at $x = -${a}$ (the local max), $-$ to $+$ at $x = ${a}$.`, R`$f(-${a}) = -${a} - ${a} = ${-2 * a}$ (smaller than the local min $${2 * a}$!).`],
+      hint: 'Check the negative critical point too.', chk: () => K.maxOn(x => x + a * a / x, -60, -0.05) };
+  }
+  const a = ri(1, 3), c = ri(-20, 20);
+  return { q: R`Find the minimum value of $f(x) = ${poly([1, 0, -2 * a * a, 0, c])}$.`, answer: String(c - a ** 4),
+    steps: [R`$f'(x) = 4x^3 - ${4 * a * a}x = 4x(x - ${a})(x + ${a})$.`, R`Minima at $x = \pm${a}$: $f(${a}) = ${a ** 4} - ${2 * a ** 4} ${MM.sg(c)} = ${c - a ** 4}$.`.replace(' + 0 =', ' ='), R`(Or: $f = (x^2 - ${a * a})^2 ${MM.sg(c - a ** 4)}$.)`],
+    hint: R`Complete the square in $x^2$.`, chk: () => K.minOn(x => x ** 4 - 2 * a * a * x * x + c, -10, 10) };
+},
+
+'Optimization'() {
+  const kind = ri(0, 3);
+  if (kind === 0) { const k = ri(1, 4), ans = rad(4 * k ** 3, 3, 9); return { q: R`A rectangle has its base on the $x$-axis and its top corners on $y = ${k * k} - x^2$. Find its largest possible area.`, answer: ans,
+    steps: [R`Corners $(\pm x, ${k * k} - x^2)$: $A = 2x(${k * k} - x^2)$.`, R`$A' = ${2 * k * k} - 6x^2 = 0$ gives $x = \frac{${k}}{\sqrt3}$.`, R`$A = \frac{${2 * k}}{\sqrt3}\cdot\frac{${2 * k * k}}{3} = ${T(ans)}$.`], hint: 'Area as a function of the half-width x.', chk: () => K.maxOn(x => 2 * x * (k * k - x * x), 0, k) }; }
+  if (kind === 1) { const a = ri(1, 10), ans = rad(1, 4 * a - 1, 2); return { q: R`Find the shortest distance from $(${a}, 0)$ to the curve $y = \sqrt{x}$.`, answer: ans,
+    steps: [R`$D^2 = (x - ${a})^2 + x$; minimize this instead.`, R`Derivative $2(x - ${a}) + 1 = 0$ gives $x = ${T(frac(2 * a - 1, 2))}$.`, R`$D^2 = \frac14 + ${T(frac(2 * a - 1, 2))} = ${T(frac(4 * a - 1, 4))}$, so $D = ${T(ans)}$.`], hint: 'Minimize the squared distance.', chk: () => Math.sqrt(K.minOn(x => (x - a) ** 2 + x, 0, a + 5)) }; }
+  if (kind === 2) { const t = ri(1, 5), V = 4 * t ** 3; return { q: R`An open-top box with a square base must hold $${V}$ cm³. What is the least possible surface area, in cm²?`, answer: String(12 * t * t),
+    steps: [R`Base $s$, height $\frac{${V}}{s^2}$: $S = s^2 + \frac{${4 * V}}{s}$.`, R`$S' = 2s - \frac{${4 * V}}{s^2} = 0$ gives $s^3 = ${2 * V}$, $s = ${2 * t}$.`, R`$S = ${4 * t * t} + ${8 * t * t} = ${12 * t * t}$.`], hint: 'Eliminate the height using the volume.', chk: () => K.minOn(s => s * s + 4 * V / s, 0.5, 60) }; }
+  const [A, B] = MM.shuffle(pick([[3, 4], [5, 12], [8, 15], [6, 8]])), c = ri(2, 20) * pick([-1, 1]), ans = frac(c * c, A * A + B * B);
+  return { q: R`Find the smallest value of $x^2 + y^2$ if $${A}x + ${B}y = ${c}$.`, answer: ans,
+    steps: [R`$x^2 + y^2$ is the squared distance from the origin to a point on the line.`, R`Distance from the origin to the line: $\frac{|${c}|}{\sqrt{${A * A} + ${B * B}}} = \frac{${Math.abs(c)}}{${Math.sqrt(A * A + B * B)}}$.`, R`Square it: $${T(ans)}$.`], hint: 'Interpret x² + y² geometrically.', chk: () => K.minOn(x => x * x + ((c - A * x) / B) ** 2, -20, 20) };
+},
+
+'Antiderivatives'() {
+  const kind = ri(0, 4);
+  if (kind === 0) {
+    const a = nz(-4, 4), ans = `x^3/3 ${2 * a < 0 ? '-' : '+'} ${Math.abs(2 * a)}x - ${a * a}/x`, tex = R`\frac{x^3}{3} ${2 * a < 0 ? '-' : '+'} ${Math.abs(2 * a)}x - \frac{${a * a}}{x}`;
+    return { q: R`Find an antiderivative of $f(x) = \dfrac{(${poly([1, 0, a])})^2}{x^2}$.`, answer: ans, answerTex: tex, mode: 'anti',
+      steps: [R`Expand and divide: $f(x) = x^2 ${MM.sg(2 * a)} + ${a * a}x^{-2}$.`, R`$F(x) = ${tex} + C$.`], hint: 'Expand the square, divide each term by x², then integrate.', chk: () => x => (x * x + a) ** 2 / (x * x) };
+  }
+  if (kind === 1) {
+    const k = nz(-6, 6), h = frac(k, 2);
+    return { q: R`Find an antiderivative of $f(x) = ${co(k)}xe^{x^2}$.`, answer: `(${h})e^(x^2)`, answerTex: R`${T(h) === '1' ? '' : T(h) === '-1' ? '-' : T(h)}e^{x^2}`, mode: 'anti',
+      steps: [R`Substitute $u = x^2$, $du = 2x\,dx$: $\int ${co(k)}xe^{x^2}dx = ${T(h)}\int e^u\,du$.`, R`$F(x) = ${T(h)}e^{x^2} + C$.`], hint: R`Spot $u = x^2$: its derivative $2x$ is already there.`, chk: () => x => k * x * Math.exp(x * x) };
+  }
+  if (kind === 2) {
+    const a = nz(-6, 6), h = frac(a, 2);
+    return { q: R`Find an antiderivative of $f(x) = ${co(a)}\tan x\sec^2 x$.`, answer: `(${h})tan(x)^2`, answerTex: R`${T(h)}\tan^2 x`, mode: 'anti',
+      steps: [R`Substitute $u = \tan x$, $du = \sec^2 x\,dx$: $\int ${co(a)}u\,du = ${T(h)}u^2$.`, R`$F(x) = ${T(h)}\tan^2 x + C$.`], hint: R`$\sec^2 x$ is the derivative of $\tan x$.`, chk: () => x => a * Math.tan(x) / Math.cos(x) ** 2 };
+  }
+  if (kind === 3) {
+    const c = nz(-6, 6), a = ri(1, 9), h = frac(c, 2);
+    return { q: R`Find an antiderivative of $f(x) = \dfrac{${co(c)}x}{${poly([1, 0, a])}}$.`, answer: `(${h})ln(x^2 + ${a})`, answerTex: R`${T(h)}\ln(${poly([1, 0, a])})`, mode: 'anti',
+      steps: [R`Substitute $u = ${poly([1, 0, a])}$, $du = 2x\,dx$: $${T(h)}\int\frac{du}{u}$.`, R`$F(x) = ${T(h)}\ln(${poly([1, 0, a])}) + C$.`], hint: R`The numerator is a multiple of the derivative of the denominator.`, chk: () => x => c * x / (x * x + a) };
+  }
+  const k = nz(-3, 3), q = frac(Math.abs(4 * k), 3);
+  return { q: R`Find an antiderivative of $f(x) = \left(\sqrt{x} ${k < 0 ? '-' : '+'} ${Math.abs(k)}\right)^2$.`, answer: `x^2/2 ${k < 0 ? '-' : '+'} (${q})x^(3/2) + ${k * k}x`,
+    answerTex: R`\frac{x^2}{2} ${k < 0 ? '-' : '+'} ${T(q)}x^{3/2} + ${k * k}x`, mode: 'anti',
+    steps: [R`Expand: $x ${MM.sg(2 * k)}x^{1/2} + ${k * k}$.`, R`$F(x) = \frac{x^2}{2} ${k < 0 ? '-' : '+'} ${T(q)}x^{3/2} + ${k * k}x + C$.`], hint: 'Expand first; never integrate a square directly.', chk: () => x => (Math.sqrt(x) + k) ** 2 };
+},
+
+'Definite integrals of polynomials'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const c = ri(1, 3), b = c + ri(1, 3), ans = frac(4 * c ** 3 + b ** 3 - 3 * c * c * b, 3), f = x => Math.abs(x * x - c * c);
+    return { q: R`Evaluate $\displaystyle\int_0^{${b}} \left|x^2 - ${c * c}\right|dx$.`, answer: ans,
+      steps: [R`Split at $x = ${c}$ where the sign changes.`, R`$\int_0^{${c}} (${c * c} - x^2)dx = ${T(frac(2 * c ** 3, 3))}$ and $\int_{${c}}^{${b}} (x^2 - ${c * c})dx = ${T(frac(b ** 3 - 3 * c * c * b + 2 * c ** 3, 3))}$.`, R`Total: $${T(ans)}$.`],
+      hint: 'Split the integral where the inside changes sign.', chk: () => K.simpson(f, 0, c) + K.simpson(f, c, b) };
+  }
+  if (kind === 1) {
+    const a = ri(1, 3), c5 = nz(-9, 9), c3 = nz(-9, 9), c1 = nz(-9, 9), q = nz(-6, 6), r = ri(-9, 9), ans = frac(2 * q * a ** 3 + 6 * r * a, 3);
+    return { q: R`Evaluate $\displaystyle\int_{-${a}}^{${a}} \left(${poly([c5, 0, c3, q, c1, r])}\right)dx$.`, answer: ans,
+      steps: [R`On a symmetric interval the odd powers integrate to $0$.`, R`Left: $\int_{-${a}}^{${a}} (${poly([q, 0, r])})dx = 2\left(\frac{${q}\cdot${a ** 3}}{3} ${MM.sg(r * a)}\right)$.`.replace(' + 0\\right', '\\right'), R`$= ${T(ans)}$.`],
+      hint: 'Odd functions vanish on [−a, a].', chk: () => K.simpson(x => c5 * x ** 5 + c3 * x ** 3 + q * x * x + c1 * x + r, -a, a) };
+  }
+  const a = ri(0, 2), b = a + ri(1, 3), c = pick([-3, -2, -1, 4, 5, 6].filter(v => v < a || v > b)), F6 = x => 2 * x ** 3 + 3 * c * x * x + 6 * c * c * x, ans = frac(F6(b) - F6(a), 6);
+  return { q: R`Evaluate $\displaystyle\int_{${a}}^{${b}} \frac{${xpow(3, -(c ** 3))}}{${poly([1, -c])}}\,dx$.`, answer: ans,
+    steps: [R`Factor: $${xpow(3, -(c ** 3))} = (${poly([1, -c])})(${poly([1, c, c * c])})$, so the integrand is $${poly([1, c, c * c])}$.`, R`Antiderivative $\frac{x^3}{3} ${MM.sg(c, R`\frac{x^2}{2}`)} ${MM.sg(c * c, 'x')}$.`.replace(R`- 1\frac`, R`-\frac`).replace(R`+ 1\frac`, R`+\frac`), R`Evaluate from $${a}$ to $${b}$: $${T(ans)}$.`],
+    hint: 'Difference of cubes, then integrate the quadratic.', chk: () => K.simpson(x => (x ** 3 - c ** 3) / (x - c), a, b) };
+},
+
+'Area under and between curves'() {
+  const kind = ri(0, 3);
+  if (kind === 0) { const r = ri(-3, 2), s = r + ri(1, 4), ans = frac((s - r) ** 3, 6); return { q: R`Find the area enclosed by $y = x^2$ and $y = ${poly([r + s, -r * s])}$.`, answer: ans,
+    steps: [R`They meet where $x^2 - ${par0(r + s)}x + ${par0(r * s)} = 0$: $x = ${r}, ${s}$.`, R`Area $= \int_{${r}}^{${s}} (x - ${par0(r)})(${s} - x)\,dx = \frac{(${s} - ${par0(r)})^3}{6} = ${T(ans)}$.`], hint: R`For a parabola and a chord: area $= \frac{|a|(\beta - \alpha)^3}{6}$.`, chk: () => K.simpson(x => Math.abs((r + s) * x - r * s - x * x), r, s) }; }
+  if (kind === 1) { const k = ri(1, 3), f = x => Math.abs(x ** 3 - k * k * x); return { q: R`Find the total area enclosed between $y = x^3$ and $y = ${cf(k * k)}$.`, answer: frac(k ** 4, 2),
+    steps: [R`They meet at $x = 0, \pm${k}$; by symmetry take twice the right lobe.`, R`$2\int_0^{${k}} (${cf(k * k)} - x^3)dx = 2\left(\frac{${k ** 4}}{2} - \frac{${k ** 4}}{4}\right) = ${T(frac(k ** 4, 2))}$.`], hint: 'Two lobes; use symmetry.', chk: () => K.simpson(f, -k, 0) + K.simpson(f, 0, k) }; }
+  if (kind === 2) { const m = ri(1, 3); return { q: R`Find the area enclosed by $y = x^2$ and $y = ${2 * m * m} - x^2$.`, answer: frac(8 * m ** 3, 3),
+    steps: [R`They meet where $2x^2 = ${2 * m * m}$: $x = \pm${m}$.`, R`$\int_{-${m}}^{${m}} (${2 * m * m} - 2x^2)dx = ${4 * m ** 3} - \frac{${4 * m ** 3}}{3} = ${T(frac(8 * m ** 3, 3))}$.`], hint: 'Top minus bottom between the intersections.', chk: () => K.simpson(x => 2 * m * m - 2 * x * x, -m, m) }; }
+  const k = ri(1, 4);
+  return { q: R`Find the area enclosed by $y = \sqrt{x}$ and $y = ${k === 1 ? 'x' : R`\frac{x}{${k}}`}$.`, answer: frac(k ** 3, 6),
+    steps: [R`They meet where $\sqrt x = \frac{x}{${k}}$: $x = 0, ${k * k}$.`, R`$\int_0^{${k * k}} \left(\sqrt x - \frac{x}{${k}}\right)dx = \frac23\cdot${k ** 3} - \frac{${k ** 4}}{${2 * k}} = ${T(frac(k ** 3, 6))}$.`], hint: 'Find the intersections first.', chk: () => K.simpson(x => Math.sqrt(x) - x / k, 0, k * k) };
+},
+
+'Integrals of trig, exponential and 1/x'() {
+  const kind = ri(0, 4);
+  if (kind === 0) { const n = ri(2, 5); return { q: R`Evaluate $\displaystyle\int_0^{\pi/2} \sin x\cos^{${n}} x\,dx$.`, answer: frac(1, n + 1),
+    steps: [R`Let $u = \cos x$, $du = -\sin x\,dx$; $x: 0 \to \frac\pi2$ means $u: 1 \to 0$.`, R`$\int_0^1 u^{${n}}du = \frac{1}{${n + 1}}$.`], hint: 'Substitute u = cos x.', chk: () => K.simpson(x => Math.sin(x) * Math.cos(x) ** n, 0, Math.PI / 2) }; }
+  if (kind === 1) { const n = ri(1, 2), m = ri(1, 3), ans = frac(m ** (n + 1), n + 1); return { q: R`Evaluate $\displaystyle\int_1^{e^{${m}}} \frac{${n === 1 ? R`\ln x` : R`(\ln x)^{${n}}`}}{x}\,dx$.`, answer: ans,
+    steps: [R`Let $u = \ln x$, $du = \frac{dx}{x}$; $u$ runs from $0$ to $${m}$.`, R`$\int_0^{${m}} u^{${n}}du = \frac{${m}^{${n + 1}}}{${n + 1}} = ${T(ans)}$.`], hint: R`Substitute $u = \ln x$.`, chk: () => K.simpson(x => Math.log(x) ** n / x, 1, Math.exp(m)) }; }
+  if (kind === 2) { const A = ri(1, 6); return { q: R`Evaluate $\displaystyle\int_0^{\pi/2} ${co(A)}\sin^2 x\,dx$.`, answer: pim(A, 4),
+    steps: [R`$\sin^2 x = \frac{1 - \cos 2x}{2}$.`, R`$${A}\left[\frac x2 - \frac{\sin 2x}{4}\right]_0^{\pi/2} = ${A}\cdot\frac{\pi}{4} = ${T(pim(A, 4))}$.`], hint: 'Use the double angle identity to remove the square.', chk: () => K.simpson(x => A * Math.sin(x) ** 2, 0, Math.PI / 2) }; }
+  if (kind === 3) { const k = ri(2, 6), fn = pick(['sin', 'cos']); return { q: R`Evaluate $\displaystyle\int_0^{\pi} \left|${'\\' + fn}(${k}x)\right|dx$.`, answer: '2',
+    steps: [R`On $[0, \pi]$, $${k}x$ covers $${k}$ half-periods, each contributing the same area.`, R`One hump: $\int_0^{\pi/${k}} \sin(${k}x)\,dx = \frac{2}{${k}}$.`, R`Total: $${k}\cdot\frac{2}{${k}} = 2$.`], hint: 'Count humps; each has the same area.', chk: () => K.simpson(x => Math.abs(Math[fn](k * x)), 0, Math.PI, 60000) }; }
+  const k = ri(1, 6), n = pick([3, 4]), ans = n === 3 ? String(k) : `-${k}+${co(k)}√2`;
+  return { q: R`Evaluate $\displaystyle\int_0^{\pi/${n}} ${co(k)}\sec x\tan x\,dx$.`, answer: ans,
+    steps: [R`$\frac{d}{dx}\sec x = \sec x\tan x$.`, R`$${k}\left[\sec x\right]_0^{\pi/${n}} = ${k}(${T(nice(1 / Math.cos(Math.PI / n)))} - 1) = ${T(ans)}$.`], hint: R`Recognize the derivative of $\sec x$.`, chk: () => K.simpson(x => k * Math.tan(x) / Math.cos(x), 0, Math.PI / n) };
+},
+};
+const par0 = n => n < 0 ? `(${n})` : String(n);
+for (const t of templates) t.hard = HARD[t.name];
+
 MM.gens.calc = { name: 'Calculus', templates };
 })();
 
@@ -933,6 +1202,264 @@ const templates = [
 } },
 ];
 
+// ---------- Hard tier: multi-step versions. Each chk() recomputes the answer numerically. ----------
+const K = MM.chk, xpow = (n, c) => poly([1, ...Array(n - 1).fill(0), c]);
+const terms = ts => ts.filter(([k]) => k).map(([k, v], i) => (i ? (k < 0 ? ' - ' : ' + ') : (k < 0 ? '-' : '')) + (Math.abs(k) === 1 && v ? '' : Math.abs(k)) + v).join('') || '0';
+const HARD = {
+'Exponent laws'() {
+  if (Math.random() < 0.5) {
+    const b = pick([2, 3, 5]), [p, q] = MM.shuffle([0, 1, 2, 3, 4]), r = ri(1, 3), plus = Math.random() < 0.5;
+    const ex = k => k ? `n+${k}` : 'n', den = plus ? b ** r + 1 : b ** r - 1, ans = frac(b ** p + b ** q, den);
+    return { q: R`Simplify $\dfrac{${b}^{${ex(p)}} + ${b}^{${ex(q)}}}{${b}^{${ex(r)}} ${plus ? '+' : '-'} ${b}^{n}}$.`, answer: ans,
+      steps: [R`Factor $${b}^n$ out of every term: $\frac{${b}^n(${b ** p} + ${b ** q})}{${b}^n(${b ** r} ${plus ? '+' : '-'} 1)}$.`, R`Cancel $${b}^n$: $\frac{${b ** p + b ** q}}{${den}} = ${T(ans)}$.`],
+      hint: R`Factor out the smallest power, $${b}^n$.`, chk: () => (b ** (3 + p) + b ** (3 + q)) / (b ** (3 + r) + (plus ? 1 : -1) * b ** 3) };
+  }
+  const P = [[2, 2], [2, 3], [2, 4], [2, 5], [3, 2], [3, 3], [3, 4], [5, 2], [5, 3], [7, 2]];
+  const [r1, q1] = pick(P), [r2, q2] = pick(P), p1 = ri(1, q1 + 1), p2 = ri(1, q2);
+  if (p1 % q1 === 0 || p2 % q2 === 0 || r1 === r2 || r1 ** p1 > 500 || r2 ** p2 > 200) return null;
+  const ans = frac(r1 ** p1, r2 ** p2);
+  return { q: R`Evaluate $${r1 ** q1}^{${T(frac(p1, q1))}}\cdot ${r2 ** q2}^{-${T(frac(p2, q2))}}$.`, answer: ans,
+    steps: [R`$${r1 ** q1} = ${r1}^{${q1}}$, so $${r1 ** q1}^{${T(frac(p1, q1))}} = ${r1}^{${p1}} = ${r1 ** p1}$.`, R`$${r2 ** q2} = ${r2}^{${q2}}$, so $${r2 ** q2}^{-${T(frac(p2, q2))}} = \frac{1}{${r2 ** p2}}$.`, R`Product: $${T(ans)}$.`],
+    hint: 'Rewrite each base as a perfect power.', chk: () => (r1 ** q1) ** (p1 / q1) * (r2 ** q2) ** (-p2 / q2) };
+},
+
+'Log laws'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const s = pick([2, 3]), m = ri(2, s === 2 ? 6 : 4), N = s ** m, L = (a, b) => R`\log_{${a}} ${b}`;
+    const shown = N - s <= 3 ? Array.from({ length: N - s }, (_, i) => L(s + i, s + i + 1)).join(R`\cdot `) : `${L(s, s + 1)}\\cdot ${L(s + 1, s + 2)}\\cdots ${L(N - 1, N)}`;
+    return { q: R`Evaluate $${shown}$.`, answer: String(m),
+      steps: [R`Change of base: each factor is $\frac{\ln(k+1)}{\ln k}$, and the product telescopes.`, R`What is left is $\frac{\ln ${N}}{\ln ${s}} = \log_{${s}} ${N} = ${m}$.`],
+      hint: R`$\log_a b\cdot\log_b c = \log_a c$.`, chk: () => { let p = 1; for (let k = s; k < N; k++) p *= Math.log(k + 1) / Math.log(k); return p; } };
+  }
+  if (kind === 1) {
+    const r = pick([2, 3, 5, 7]), m = pick([2, 3]), j = ri(1, 3), n = pick([2, 3, 4]), ans = frac(m * (j * n + 1), n);
+    const root = (k, x) => k === 2 ? R`\sqrt{${x}}` : R`\sqrt[${k}]{${x}}`;
+    return { q: R`Evaluate $\log_{${root(m, r)}}\left(${r}^{${j}}${root(n, r)}\right)$.`, answer: ans,
+      steps: [R`Base: $${r}^{1/${m}}$. Argument: $${r}^{${j} + 1/${n}} = ${r}^{${T(frac(j * n + 1, n))}}$.`, R`$\log_{${r}^{1/${m}}} ${r}^{t} = ${m}t = ${m}\cdot${T(frac(j * n + 1, n))} = ${T(ans)}$.`],
+      hint: R`Write base and argument as powers of $${r}$.`, chk: () => Math.log(r ** j * r ** (1 / n)) / Math.log(r ** (1 / m)) };
+  }
+  const r = pick([2, 3, 5]), k = pick([2, 3]), t = ri(2, k === 2 ? 9 : 5);
+  return { q: R`Evaluate $${r}^{\log_{${r ** k}} ${t ** k}}$.`, answer: String(t),
+    steps: [R`$\log_{${r ** k}} ${t ** k} = \frac{\log_{${r}} ${t ** k}}{\log_{${r}} ${r ** k}} = \frac{${k}\log_{${r}} ${t}}{${k}} = \log_{${r}} ${t}$.`, R`So the expression is $${r}^{\log_{${r}} ${t}} = ${t}$.`],
+    hint: R`Change everything to base $${r}$; $b^{\log_b x} = x$.`, chk: () => r ** (Math.log(t ** k) / Math.log(r ** k)) };
+},
+
+'Exponential equations'() {
+  if (Math.random() < 0.5) {
+    const b = pick([2, 3]), k = ri(-2, 4), sum = Math.random() < 0.5, c = sum ? 1 + b + b * b : b * b - 1, rhs = k < 0 ? frac(c, b ** -k) : String(c * b ** k);
+    const f = x => sum ? b ** x + b ** (x + 1) + b ** (x + 2) : b ** (x + 2) - b ** x;
+    return { q: R`Solve $${sum ? R`${b}^{x} + ${b}^{x+1} + ${b}^{x+2}` : R`${b}^{x+2} - ${b}^{x}`} = ${T(rhs)}$.`, answer: String(k),
+      steps: [R`Factor out $${b}^x$: $${b}^x(${sum ? `1 + ${b} + ${b * b}` : `${b * b} - 1`}) = ${b}^x\cdot ${c}$.`, R`So $${b}^x = ${T(rhs)} \div ${c} = ${T(k < 0 ? frac(1, b ** -k) : String(b ** k))}$.`, R`$x = ${k}$.`],
+      hint: R`Factor out $${b}^x$.`, chk: () => { const v = MM.value(rhs); return K.roots(x => f(x) - v, -10, 10); } };
+  }
+  const b = pick([2, 3]), j = ri(0, 2), [m, n] = MM.shuffle([-2, -1, 0, 1, 2, 3]).slice(0, 2).sort((x, y) => x - y);
+  if (m + j < 0 || n + j < 0) return null;
+  const Kc = b ** (m + j) + b ** (n + j), L = b ** (m + n + j);
+  if (Kc > 3000 || L > 3000) return null;
+  return { q: R`Solve $${b}^{${j ? `2x+${j}` : '2x'}} - ${Kc}\cdot ${b}^{x} + ${L} = 0$. Give all solutions.`, answer: `${m}, ${n}`,
+    steps: [R`Let $u = ${b}^x$: ${j ? R`$${b ** j}u^2` : R`$u^2`} - ${Kc}u + ${L} = 0$.`, R`Its roots are $u = ${T(frac(b ** (m + j), b ** j))}$ and $u = ${T(frac(b ** (n + j), b ** j))}$ (check with sum and product).`, R`So $x = ${m}$ or $x = ${n}$.`],
+    hint: R`Substitute $u = ${b}^x$; $${b}^{2x} = u^2$.`, chk: () => K.roots(x => b ** (2 * x + j) - Kc * b ** x + L, -10, 10) };
+},
+
+'Log equations'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const b = pick([2, 3]), four = b === 2 && Math.random() < 0.5, t = four ? ri(1, 2) : ri(1, b === 2 ? 4 : 3), e = four ? 4 * t : 2 * t, c = four ? 7 * t : 3 * t, x = b ** e;
+    return { q: R`Solve $\log_{${b}} x + \log_{${b * b}} x${four ? R` + \log_{${b ** 4}} x` : ''} = ${c}$.`, answer: String(x),
+      steps: [R`$\log_{${b}^k} x = \frac1k\log_{${b}} x$, so the left side is $${four ? R`\left(1 + \frac12 + \frac14\right)` : R`\left(1 + \frac12\right)`}\log_{${b}} x = ${four ? R`\frac74` : R`\frac32`}\log_{${b}} x$.`, R`$\log_{${b}} x = ${e}$, so $x = ${b}^{${e}} = ${x}$.`],
+      hint: 'Convert every log to the same base.', chk: () => K.roots(y => Math.log(y) / Math.log(b) * (four ? 1.75 : 1.5) - c, 0.5, 70000, 40000) };
+  }
+  if (kind === 1) {
+    const b = pick([2, 3]), [m, n] = MM.shuffle([-1, 0, 1, 2, 3, ...(b === 2 ? [4] : [])]).slice(0, 2), pw = k => k < 0 ? frac(1, b ** -k) : String(b ** k);
+    const L = R`\log_{${b}} x`;
+    return { q: R`Solve $(${L})^2 ${terms([[-(m + n), L], [m * n, '']]).replace(/^(?!-)/, '+ ').replace(/^-/, '- ')} = 0$. Give all solutions.`.replace('+ 0 =', '='), answer: `${pw(m)}, ${pw(n)}`,
+      steps: [R`Let $t = ${L}$: $t^2 ${MM.sg(-(m + n), 't')} ${MM.sg(m * n)} = 0$, so $(t - ${par(m)})(t - ${par(n)}) = 0$.`.replace(' + 0t', '').replace(' + 0 =', ' ='), R`$t = ${m}$ or $${n}$, so $x = ${T(pw(m))}$ or $x = ${T(pw(n))}$.`],
+      hint: R`Treat $${L}$ as the unknown.`, chk: () => K.roots(x => { const t = Math.log(x) / Math.log(b); return (t - m) * (t - n); }, 0.05, 100, 40000) };
+  }
+  const b = pick([2, 3, 5, 7]);
+  return { q: R`Solve $\log_x ${b} + \log_{${b}} x = \frac52$ for $x > 0$, $x \ne 1$. Give all solutions.`, answer: `${b * b}, √${b}`,
+    steps: [R`Let $t = \log_{${b}} x$; then $\log_x ${b} = \frac1t$ and $t + \frac1t = \frac52$.`, R`$2t^2 - 5t + 2 = 0$: $t = 2$ or $t = \frac12$.`, R`$x = ${b}^2 = ${b * b}$ or $x = ${b}^{1/2} = \sqrt{${b}}$.`],
+    hint: R`$\log_x b = \frac{1}{\log_b x}$.`, chk: () => K.roots(x => Math.log(b) / Math.log(x) + Math.log(x) / Math.log(b) - 2.5, 1.01, 60) };
+},
+
+"Vieta's formulas"() {
+  if (Math.random() < 0.5) {
+    const S = nz(-6, 6), P = nz(-9, 9), D = S * S - 4 * P;
+    if (D <= 0) return null;
+    const kind = pick(['cube', 'fourth', 'ratio', 'diff']);
+    const ans = { cube: String(S ** 3 - 3 * P * S), fourth: String((S * S - 2 * P) ** 2 - 2 * P * P), ratio: frac(S * S - 2 * P, P), diff: String(D) }[kind];
+    const ask = { cube: 'r^3 + s^3', fourth: 'r^4 + s^4', ratio: R`\frac rs + \frac sr`, diff: '(r - s)^2' }[kind];
+    const how = { cube: R`$r^3 + s^3 = (r+s)^3 - 3rs(r+s) = ${par(S ** 3)} - ${par(3 * P * S)} = ${ans}$.`, fourth: R`$r^2 + s^2 = ${S * S - 2 * P}$, and $r^4 + s^4 = (r^2+s^2)^2 - 2(rs)^2 = ${(S * S - 2 * P) ** 2} - ${2 * P * P} = ${ans}$.`, ratio: R`$\frac{r^2 + s^2}{rs} = \frac{${S * S - 2 * P}}{${P}} = ${T(ans)}$.`, diff: R`$(r-s)^2 = (r+s)^2 - 4rs = ${S * S} - ${par(4 * P)} = ${ans}$.` }[kind];
+    const r = (S + Math.sqrt(D)) / 2, s = (S - Math.sqrt(D)) / 2;
+    return { q: R`Let $r$ and $s$ be the roots of $${poly([1, -S, P])} = 0$. Find $${ask}$ without solving.`, answer: ans,
+      steps: [R`$r + s = ${S}$, $rs = ${P}$.`, how], hint: R`Rewrite in terms of $r + s$ and $rs$.`,
+      chk: () => ({ cube: r ** 3 + s ** 3, fourth: r ** 4 + s ** 4, ratio: r / s + s / r, diff: (r - s) ** 2 })[kind] };
+  }
+  const e1 = ri(-4, 4), e2 = ri(-9, 3), e3 = nz(-6, 6), B = -e1, Cc = e2, D = -e3;
+  if (18 * B * Cc * D - 4 * B ** 3 * D + B * B * Cc * Cc - 4 * Cc ** 3 - 27 * D * D <= 0) return null; // want three real roots
+  const kind = pick(['cube', 'shift', 'recip2']);
+  const ans = { cube: String(e1 ** 3 - 3 * e1 * e2 + 3 * e3), shift: String(1 + e1 + e2 + e3), recip2: frac(e2 * e2 - 2 * e1 * e3, e3 * e3) }[kind];
+  const ask = { cube: 'r^3 + s^3 + t^3', shift: '(r+1)(s+1)(t+1)', recip2: R`\frac1{r^2} + \frac1{s^2} + \frac1{t^2}` }[kind];
+  const how = { cube: R`$\sum r^3 = e_1^3 - 3e_1e_2 + 3e_3 = ${par(e1 ** 3)} - ${par(3 * e1 * e2)} + ${par(3 * e3)} = ${ans}$.`, shift: R`$(r+1)(s+1)(t+1) = rst + \sum rs + \sum r + 1 = ${e3} + ${par(e2)} + ${par(e1)} + 1 = ${ans}$.`, recip2: R`$\sum\frac1{r^2} = \frac{(\sum rs)^2 - 2rst\sum r}{(rst)^2} = \frac{${e2 * e2} - ${par(2 * e1 * e3)}}{${e3 * e3}} = ${T(ans)}$.` }[kind];
+  const Pf = x => ((x + B) * x + Cc) * x + D;
+  return { q: R`Let $r, s, t$ be the roots of $${poly([1, B, Cc, D])} = 0$. Find $${ask}$.`, answer: ans,
+    steps: [R`Vieta: $e_1 = r+s+t = ${e1}$, $e_2 = rs+rt+st = ${e2}$, $e_3 = rst = ${e3}$.`, how], hint: R`Express it with $e_1, e_2, e_3$.`,
+    chk: () => { const rs = K.roots(Pf, -30, 30); return { cube: rs.reduce((a, x) => a + x ** 3, 0), shift: rs.reduce((a, x) => a * (x + 1), 1), recip2: rs.reduce((a, x) => a + 1 / x ** 2, 0) }[kind]; } };
+},
+
+'Remainder and factor theorems'() {
+  if (Math.random() < 0.5) {
+    const [p, q] = pick([[1, 2], [-1, 1], [1, 3], [-1, 2], [-2, 1], [2, 3]]), n = ri(3, 7), k = ri(-9, 9), P = x => x ** n + k;
+    if (Math.abs(q) ** n > 2200) return null;
+    const a = (P(q) - P(p)) / (q - p), b = P(p) - a * p;
+    return { q: R`Find the remainder when $${xpow(n, k)}$ is divided by $${poly([1, -(p + q), p * q])}$.`, answer: poly([a, b]), mode: 'expr',
+      steps: [R`$${poly([1, -(p + q), p * q])} = (${poly([1, -p])})(${poly([1, -q])})$; write $P(x) = (\ldots)Q(x) + ax + b$.`, R`$P(${p}) = ${P(p)} = ${p}a + b$ and $P(${q}) = ${P(q)} = ${q}a + b$.`, R`So $a = ${a}$, $b = ${b}$: remainder $${poly([a, b])}$.`],
+      hint: 'The remainder is linear; plug in both roots of the divisor.',
+      chk: () => { let A = 0, Bc = 1; for (let i = 0; i < n; i++) [A, Bc] = [A * (p + q) + Bc, -A * p * q]; return x => A * x + Bc + k; } };
+  }
+  const p = nz(-3, 3), q = nz(-3, 3), r = nz(-4, 4);
+  if (p === q) return null;
+  const C = -p * q * r, a = -(p + q + r);
+  return { q: R`$x^3 + ax^2 + bx ${MM.sg(C)}$ has factors $${poly([1, -p])}$ and $${poly([1, -q])}$. Find $a$.`, answer: String(a),
+    steps: [R`The third root $r$ satisfies $${p}\cdot${par(q)}\cdot r = -${par(C)}$ (product of roots), so $r = ${r}$.`, R`$a = -(\text{sum of roots}) = -(${p} + ${par(q)} + ${par(r)}) = ${a}$.`],
+    hint: 'Use the constant term to find the third root first.',
+    chk: () => { const [a1, b1, c1] = [p * p, p, -(p ** 3) - C], [a2, b2, c2] = [q * q, q, -(q ** 3) - C]; return (c1 * b2 - c2 * b1) / (a1 * b2 - a2 * b1); } };
+},
+
+'Rational expressions'() {
+  if (Math.random() < 0.5) {
+    const a = nz(-4, 4);
+    return { q: R`Simplify $\dfrac{${xpow(3, -(a ** 3))}}{${poly([1, 0, -a * a])}}$.`, answer: `(${poly([1, a, a * a])})/(${poly([1, a])})`, mode: 'expr',
+      steps: [R`Difference of cubes on top: $(${poly([1, -a])})(${poly([1, a, a * a])})$.`, R`Difference of squares below: $(${poly([1, -a])})(${poly([1, a])})$.`, R`Cancel: $\frac{${poly([1, a, a * a])}}{${poly([1, a])}}$.`],
+      hint: 'Factor a difference of cubes and a difference of squares.', chk: () => x => (x ** 3 - a ** 3) / (x * x - a * a) };
+  }
+  const p = nz(-5, 5), q = nz(-5, 5), r = nz(-5, 5);
+  if (q === r || p === r || p === -r) return null;
+  return { q: R`Simplify $\dfrac{${poly([1, p + q, p * q])}}{${poly([1, 0, -r * r])}} \div \dfrac{${poly([1, p])}}{${poly([1, -r])}}$.`, answer: `(${poly([1, q])})/(${poly([1, r])})`, mode: 'expr',
+    steps: [R`Flip and multiply: $\frac{(${poly([1, p])})(${poly([1, q])})}{(${poly([1, -r])})(${poly([1, r])})}\cdot\frac{${poly([1, -r])}}{${poly([1, p])}}$.`, R`Cancel $(${poly([1, p])})$ and $(${poly([1, -r])})$: $\frac{${poly([1, q])}}{${poly([1, r])}}$.`],
+    hint: 'Factor everything, flip the divisor, cancel.', chk: () => x => (x * x + (p + q) * x + p * q) / (x * x - r * r) / ((x + p) / (x - r)) };
+},
+
+'Inequalities'() {
+  const kind = ri(0, 2), brute = f => () => K.count(-200, 200, f);
+  if (kind === 0) {
+    const a = ri(-6, 3), b = a + ri(1, 6), c = (b - a) + ri(0, 8), lo = Math.ceil((a + b - c) / 2), hi = Math.floor((a + b + c) / 2);
+    return { q: R`How many integers $x$ satisfy $|${poly([1, -a])}| + |${poly([1, -b])}| \le ${c}$?`, answer: String(hi - lo + 1),
+      steps: [R`Between $${a}$ and $${b}$ the sum is constant: $${b - a}$. Outside, it grows by $2$ per unit.`, R`So $${T(frac(a + b - c, 2))} \le x \le ${T(frac(a + b + c, 2))}$.`, R`Integers from $${lo}$ to $${hi}$: $${hi - lo + 1}$.`],
+      hint: R`$|x - a| + |x - b|$ is the total distance to $a$ and $b$.`, chk: brute(x => Math.abs(x - a) + Math.abs(x - b) <= c) };
+  }
+  if (kind === 1) {
+    const p = ri(1, 5), q = p + ri(2, 6);
+    return { q: R`How many integers satisfy $(x^2 - ${p * p})(x^2 - ${q * q}) < 0$?`, answer: String(2 * (q - p - 1)),
+      steps: [R`The product is negative when exactly one factor is: $${p * p} < x^2 < ${q * q}$.`, R`So $${p} < |x| < ${q}$: $${q - p - 1}$ positive and $${q - p - 1}$ negative integers.`, R`Total: $${2 * (q - p - 1)}$.`],
+      hint: R`Think in terms of $x^2$ first.`, chk: brute(x => (x * x - p * p) * (x * x - q * q) < 0) };
+  }
+  const r = ri(-8, 4), s = r + ri(2, 9), sum = (s - r - 1) * (r + s) / 2;
+  return { q: R`Find the sum of all integers $x$ with $${poly([1, -(r + s), r * s])} < 0$.`, answer: String(sum),
+    steps: [R`Roots $${r}$ and $${s}$; the quadratic is negative strictly between them.`, R`Integers $${r + 1}$ to $${s - 1}$: $${s - r - 1}$ terms averaging $${T(frac(r + s, 2))}$.`, R`Sum $= ${sum}$.`],
+    hint: 'Pair the integers from both ends.', chk: () => K.sum(-200, 200, x => x * x - (r + s) * x + r * s < 0 ? x : 0) };
+},
+
+'Function composition'() {
+  if (Math.random() < 0.5) {
+    const a = pick([2, 3, -2]), b = ri(-5, 5), p = ri(-5, 5), q = ri(-9, 9), k = ri(-6, 6);
+    const cs = [a * a, 2 * a * b + p * a, b * b + p * b + q], disp = x => (cs[0] * x + cs[1]) * x + cs[2];
+    return { q: R`If $f(${poly([a, b])}) = ${poly(cs)}$ for all $x$, find $f(${k})$.`, answer: String(k * k + p * k + q),
+      steps: [R`Choose $x$ with $${poly([a, b])} = ${k}$: $x = ${T(frac(k - b, a))}$.`, R`$f(${k}) = ${cs[0]}\left(${T(frac(k - b, a))}\right)^2 ${MM.sg(cs[1])}\left(${T(frac(k - b, a))}\right) ${MM.sg(cs[2])} = ${k * k + p * k + q}$.`],
+      hint: 'Pick the x that makes the inside equal the input you want.', chk: () => disp((k - b) / a) };
+  }
+  const n = ri(50, 2030), c = pick([2, 3, 4, -1, -2, -3]), vals = [frac(c), frac(1, 1 - c), frac(c - 1, c)], ans = vals[n % 3];
+  return { q: R`Let $f(x) = \dfrac{1}{1 - x}$, $f_1 = f$ and $f_{k+1}(x) = f(f_k(x))$. Find $f_{${n}}(${c})$.`, answer: ans,
+    steps: [R`$f(${c}) = ${T(vals[1])}$, $f(f(${c})) = ${T(vals[2])}$, $f(f(f(${c}))) = ${c}$: the values repeat every $3$.`, R`$${n} = 3\cdot${Math.floor(n / 3)} + ${n % 3}$, so $f_{${n}}(${c}) = ${T(ans)}$.`],
+    hint: 'Apply f a few times and look for a cycle.', chk: () => { let x = c; for (let i = 0; i < n; i++) x = 1 / (1 - x); return x; } };
+},
+
+'Inverse functions'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const a = nz(-5, 5), b = ri(-6, 6), c = nz(-3, 3), d = ri(-6, 6);
+    if (a * d - b * c === 0) return null;
+    return { q: R`Find $f^{-1}(x)$ if $f(x) = \dfrac{${poly([a, b])}}{${poly([c, d])}}$.`, answer: `(${poly([d, -b])})/(${poly([-c, a])})`, mode: 'expr',
+      steps: [R`Swap: $x = \frac{${poly([a, b], 'y')}}{${poly([c, d], 'y')}}$, so $x(${poly([c, d], 'y')}) = ${poly([a, b], 'y')}$.`, R`Collect $y$: $y(${poly([c, -a])}) = ${poly([-d, b])}$.`, R`$f^{-1}(x) = \frac{${poly([d, -b])}}{${poly([-c, a])}}$.`],
+      hint: 'Swap x and y, cross-multiply, and collect the y terms.', chk: () => x => (b - d * x) / (c * x - a) };
+  }
+  if (kind === 1) {
+    const h = ri(-4, 4), s = ri(1, 6), c = ri(-9, 9), v = s * s - h * h + c, f = x => x * x - 2 * h * x + c;
+    return { q: R`Let $f(x) = ${poly([1, -2 * h, c])}$ for $x \ge ${h}$. Find $f^{-1}(${v})$.`, answer: String(h + s),
+      steps: [R`Complete the square: $f(x) = (x - ${par(h)})^2 ${MM.sg(c - h * h)}$.`.replace(' + 0$', '$'), R`$(x - ${par(h)})^2 = ${v} - ${par(c - h * h)} = ${s * s}$, and $x \ge ${h}$ means $x - ${par(h)} = ${s}$.`, R`$x = ${h + s}$.`],
+      hint: 'Complete the square; the domain picks the root.', chk: () => K.roots(x => f(x) - v, h + 1e-7, h + 50) };
+  }
+  const x0 = ri(-2, 2), a = ri(1, 5), b = ri(-5, 5), f = x => x ** 3 + a * x + b, v = f(x0);
+  return { q: R`If $f(x) = ${poly([1, 0, a, b])}$, find $(f^{-1})'(${v})$.`, answer: frac(1, 3 * x0 * x0 + a),
+    steps: [R`$f(${x0}) = ${v}$, so $f^{-1}(${v}) = ${x0}$.`, R`$(f^{-1})'(${v}) = \frac{1}{f'(${x0})} = \frac{1}{${3 * x0 * x0 + a}}$.`],
+    hint: R`$(f^{-1})'(y) = \frac{1}{f'(x)}$ where $f(x) = y$.`,
+    chk: () => { const g = y => K.roots(x => f(x) - y, -20, 20, 4000)[0]; return (g(v + 1e-4) - g(v - 1e-4)) / 2e-4; } };
+},
+
+'Arithmetic sequences and series'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const a = nz(-5, 5), b = ri(-9, 9), k = ri(5, 30), S = n => a * n * n + b * n;
+    return { q: R`The sum of the first $n$ terms of a sequence is $S_n = ${poly([a, b, 0], 'n')}$. Find $t_{${k}}$.`, answer: String(S(k) - S(k - 1)),
+      steps: [R`$t_{${k}} = S_{${k}} - S_{${k - 1}}$.`, R`$= ${S(k)} - ${par(S(k - 1))} = ${S(k) - S(k - 1)}$.`], hint: R`$t_n = S_n - S_{n-1}$.`, chk: () => S(k) - S(k - 1) };
+  }
+  if (kind === 1) {
+    const t1 = ri(-10, 20), d = nz(-6, 6), m = ri(5, 12), S = n => n * (2 * t1 + (n - 1) * d) / 2;
+    return { q: R`In an arithmetic series, $S_{${m}} = ${S(m)}$ and $S_{${2 * m}} = ${S(2 * m)}$. Find $S_{${3 * m}}$.`, answer: String(S(3 * m)),
+      steps: [R`Consecutive blocks of $${m}$ terms have sums in arithmetic sequence: $S_{${m}}$, $S_{${2 * m}} - S_{${m}}$, $S_{${3 * m}} - S_{${2 * m}}$.`, R`Blocks: $${S(m)}$, $${S(2 * m) - S(m)}$, so the next is $${2 * (S(2 * m) - S(m)) - S(m)}$.`, R`$S_{${3 * m}} = ${S(2 * m)} + ${par(2 * (S(2 * m) - S(m)) - S(m))} = ${S(3 * m)}$.`],
+      hint: 'Group the terms into blocks of equal length.', chk: () => K.sum(0, 3 * m - 1, i => t1 + i * d) };
+  }
+  const k = ri(3, 13), L = ri(10, 100), U = L + ri(50, 300), f = Math.ceil(L / k) * k, l = Math.floor(U / k) * k, n = (l - f) / k + 1;
+  return { q: R`Find the sum of all multiples of $${k}$ between $${L}$ and $${U}$.`, answer: String(n * (f + l) / 2),
+    steps: [R`First $${f}$, last $${l}$, count $\frac{${l} - ${f}}{${k}} + 1 = ${n}$.`, R`Sum $= \frac{${n}}{2}(${f} + ${l}) = ${n * (f + l) / 2}$.`], hint: 'Find the first, the last, and how many.', chk: () => K.sum(L, U, x => x % k ? 0 : x) };
+},
+
+'Geometric sequences and series'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const [p, q] = pick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [-1, 2], [-1, 3], [-2, 3]]), a = ri(1, 9), S = frac(a * q, q - p), ans = frac(a * a * q * q, q * q - p * p);
+    return { q: R`An infinite geometric series has first term $${a}$ and sum $${T(S)}$. Find the sum of the squares of its terms.`, answer: ans,
+      steps: [R`$1 - r = \frac{${a}}{${T(S)}}$, so $r = ${T(frac(p, q))}$.`, R`The squares form a geometric series with first term $${a * a}$ and ratio $${T(frac(p * p, q * q))}$.`, R`Sum $= \frac{${a * a}}{1 - ${T(frac(p * p, q * q))}} = ${T(ans)}$.`],
+      hint: R`Find $r$, then use $\frac{a^2}{1 - r^2}$.`, chk: () => K.sum(0, 3000, i => (a * (p / q) ** i) ** 2) };
+  }
+  if (kind === 1) {
+    const a = ri(0, 9), bc = ri(10, 99), ans = frac(100 * a + bc - a, 990);
+    return { q: R`Write $0.${a}\overline{${bc}}$ as a fraction in lowest terms.`, answer: ans,
+      steps: [R`Let $x = 0.${a}\overline{${bc}}$. Then $1000x = ${a}${bc}.\overline{${bc}}$ and $10x = ${a}.\overline{${bc}}$.`, R`Subtract: $990x = ${100 * a + bc - a}$, so $x = ${T(ans)}$.`],
+      hint: 'Multiply to line up the repeating parts, then subtract.', chk: () => Number(`0.${a}${String(bc).repeat(8)}`) };
+  }
+  const a = ri(1, 5), r = pick([2, 3, -2, -3]), m = ri(1, 3), k = ri(1, 3), t = n => a * r ** (n - 1);
+  if (Math.abs(t(m + 2 * k)) > 1e5) return null;
+  return { q: R`In a geometric sequence, $t_{${m}} = ${t(m)}$ and $t_{${m + k}} = ${t(m + k)}$. Find $t_{${m + 2 * k}}$.`, answer: String(t(m + 2 * k)),
+    steps: [R`$t_{${m}}, t_{${m + k}}, t_{${m + 2 * k}}$ are equally spaced, so they are themselves geometric.`, R`$t_{${m + 2 * k}} = \frac{t_{${m + k}}^2}{t_{${m}}} = \frac{${t(m + k) ** 2}}{${t(m)}} = ${t(m + 2 * k)}$.`],
+    hint: 'Equally spaced terms of a geometric sequence are geometric.', chk: () => t(m + k) ** 2 / t(m) };
+},
+
+'Quadratics and the discriminant'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const c = pick([6, 8, 10, 12, 18, 20, 24, 30, 36, -6, -8, -12, -18, -24, -30]), ks = new Set();
+    for (let d = -Math.abs(c); d <= Math.abs(c); d++) if (d && c % d === 0) ks.add(-(d + c / d));
+    return { q: R`For how many integers $k$ does $x^2 + kx ${MM.sg(c)} = 0$ have two integer roots (possibly equal)?`, answer: String(ks.size),
+      steps: [R`Integer roots $r, s$ with $rs = ${c}$ and $k = -(r + s)$.`, R`List the factor pairs of $${c}$ (both signs); each pair gives one $k$, giving $${ks.size}$ values.`],
+      hint: 'Use Vieta: list the factor pairs of the constant term.',
+      chk: () => K.count(-200, 200, k => { const D = k * k - 4 * c, s = Math.round(Math.sqrt(Math.max(D, 0))); return D >= 0 && s * s === D && (k + s) % 2 === 0; }) };
+  }
+  if (kind === 1) {
+    const S = nz(-6, 6), P = nz(-9, 9), h = nz(-4, 4);
+    return { q: R`Each root of $x^2 + bx + c = 0$ is $${h}$ more than a root of $${poly([1, -S, P])} = 0$. Find $c$.`, answer: String(h * h + S * h + P),
+      steps: [R`New roots $r + ${par(h)}$, $s + ${par(h)}$ with $r + s = ${S}$, $rs = ${P}$.`, R`$c = (r + ${par(h)})(s + ${par(h)}) = rs + ${par(h)}(r + s) + ${h * h} = ${P} + ${par(h * S)} + ${h * h} = ${h * h + S * h + P}$.`],
+      hint: 'Product of the shifted roots, using Vieta.', chk: () => { const old = x => x * x - S * x + P; return old(-h); } };
+  }
+  const t = ri(1, 5), m = t * t - 1;
+  return { q: R`Find all $k$ for which $x^2 + kx + k ${MM.sg(m)} = 0$ has exactly one solution.`.replace(' + 0 = 0', ' = 0'), answer: `${2 - 2 * t}, ${2 + 2 * t}`,
+    steps: [R`Discriminant $0$: $k^2 - 4(k ${MM.sg(m)}) = 0$, i.e. $k^2 - 4k ${MM.sg(-4 * m)} = 0$.`.replace(' + 0)', ')').replace(' + 0 =', ' ='), R`$(k - 2)^2 = ${4 * t * t}$, so $k = 2 \pm ${2 * t}$.`],
+    hint: R`Set $b^2 - 4ac = 0$; that is a quadratic in $k$.`, chk: () => K.roots(k => k * k - 4 * k - 4 * m, -30, 30) };
+},
+};
+for (const t of templates) t.hard = HARD[t.name];
+
 MM.gens.alg = { name: 'Algebra', templates };
 })();
 
@@ -1173,6 +1700,195 @@ const templates = [
 } },
 ];
 
+// ---------- Hard tier: multi-step versions. chk() recomputes the answer numerically where useful. ----------
+const K = MM.chk, QN = ['I', 'II', 'III', 'IV'];
+const valT = (fn, a) => R`${fT(fn)}\left(${a}\right)`;
+// product or sum of squares of two exact values at far-out angles
+function twoValues(fns, angle, show) {
+  const f1 = pick(fns), f2 = pick(fns), a1 = angle(), a2 = angle(), v1 = F[f1](a1.r), v2 = F[f2](a2.r);
+  if (exact(f1, a1.r) === null || exact(f2, a2.r) === null) return null;
+  const sq = Math.random() < 0.5, ans = nice(sq ? v1 * v1 + v2 * v2 : v1 * v2);
+  if (!ans || !MM.isClean(ans)) return null;
+  const e = sq ? R`${fT(f1)}^2\left(${a1.t}\right) + ${fT(f2)}^2\left(${a2.t}\right)` : R`${valT(f1, a1.t)}\,${valT(f2, a2.t)}`;
+  return { q: R`Find the exact value of $${e}$.`, answer: ans,
+    steps: [show(a1), show(a2), R`$${fT(f1)}\left(${a1.t}\right) = ${T(exact(f1, a1.r))}$ and $${fT(f2)}\left(${a2.t}\right) = ${T(exact(f2, a2.r))}$.`, R`${sq ? 'Sum of squares' : 'Product'}: $${T(ans)}$.`],
+    hint: 'Strip off full turns first, then use the reference angle and ASTC.', chk: () => sq ? v1 * v1 + v2 * v2 : v1 * v2 };
+}
+const radAngle = () => { const n = pick([6, 4, 3]), k = ri(-6 * n, 12 * n); return { r: k * Math.PI / n, t: T(pim(k, n)), k, n }; };
+const showRad = a => R`$${a.t} = ${degT(a.k * 180 / a.n)}$; ${refInfo(a.k * 180 / a.n).replace(/^\$[^$]*\$ /, 'it ')}`;
+const HARD = {
+'Unit circle (degrees)'() {
+  return twoValues(['sin', 'cos', 'tan', 'sec', 'csc', 'cot'], () => { const d = pick([0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330]) + 360 * ri(-3, 5); return { r: rad(d), t: degT(d), d }; }, a => refInfo(a.d));
+},
+'Unit circle (radians)'() { return twoValues(['sin', 'cos', 'tan'], radAngle, showRad); },
+'Reciprocal trig ratios'() { return twoValues(['sec', 'csc', 'cot'], radAngle, showRad); },
+
+'Pythagorean identity with quadrants'() {
+  const [p, q, h] = pick(TRIPLES), Q = ri(1, 4), sx = Q === 1 || Q === 4 ? 1 : -1, sy = Q <= 2 ? 1 : -1;
+  const [opp, adj] = Math.random() < 0.5 ? [p, q] : [q, p], x = sx * adj, y = sy * opp, bySin = Math.random() < 0.5;
+  const cond = bySin ? R`\sin\theta ${y > 0 ? '>' : '<'} 0` : R`\cos\theta ${x > 0 ? '>' : '<'} 0`;
+  const kind = pick(['s+c', 'sec+tan', 'csc-cot', 'sc']);
+  const ans = { 's+c': frac(x + y, h), 'sec+tan': frac(h + y, x), 'csc-cot': frac(h - x, y), sc: frac(x * y, h * h) }[kind];
+  const ask = { 's+c': R`\sin\theta + \cos\theta`, 'sec+tan': R`\sec\theta + \tan\theta`, 'csc-cot': R`\csc\theta - \cot\theta`, sc: R`\sin\theta\cos\theta` }[kind];
+  const th = Math.atan2(y, x);
+  return { q: R`If $\tan\theta = ${T(frac(y, x))}$ and $${cond}$, find $${ask}$.`, answer: ans,
+    steps: [R`$\tan\theta$ and the sign condition put $\theta$ in quadrant ${QN[Q - 1]}: $x = ${x}$, $y = ${y}$, $r = ${h}$.`, R`$\sin\theta = ${T(frac(y, h))}$, $\cos\theta = ${T(frac(x, h))}$.`, R`$${ask} = ${T(ans)}$.`],
+    hint: 'Two sign facts pin down the quadrant; then build the triangle.',
+    chk: () => ({ 's+c': Math.sin(th) + Math.cos(th), 'sec+tan': 1 / Math.cos(th) + Math.tan(th), 'csc-cot': 1 / Math.sin(th) - 1 / Math.tan(th), sc: Math.sin(th) * Math.cos(th) })[kind] };
+},
+
+'Double angle formulas'() {
+  const kind = pick(['s3', 'c3', 'half']), [p, q, h] = pick(kind === 'half' ? TRIPLES : TRIPLES.slice(0, 2)); // cubes of 17 or 25 are not mental
+  const Q = ri(1, 4), sx = Q === 1 || Q === 4 ? 1 : -1, sy = Q <= 2 ? 1 : -1, x = sx * q, y = sy * p, th = Math.atan2(y, x);
+  const ans = { s3: frac(3 * y * h * h - 4 * y ** 3, h ** 3), c3: frac(4 * x ** 3 - 3 * x * h * h, h ** 3), half: frac(y, h + x) }[kind];
+  const fml = { s3: R`\sin 3\theta = 3\sin\theta - 4\sin^3\theta`, c3: R`\cos 3\theta = 4\cos^3\theta - 3\cos\theta`, half: R`\tan\frac\theta2 = \frac{\sin\theta}{1 + \cos\theta}` }[kind];
+  return { q: R`If $\sin\theta = ${T(frac(y, h))}$ and $\theta$ is in quadrant ${QN[Q - 1]}, find $${{ s3: R`\sin 3\theta`, c3: R`\cos 3\theta`, half: R`\tan\frac{\theta}{2}` }[kind]}$.`, answer: ans,
+    steps: [R`$\cos\theta = ${T(frac(x, h))}$.`, R`$${fml}$ (from compound angle formulas).`, R`$= ${T(ans)}$.`], hint: R`Write $3\theta = 2\theta + \theta$, or use $\tan\frac\theta2 = \frac{\sin\theta}{1+\cos\theta}$.`,
+    chk: () => ({ s3: Math.sin(3 * th), c3: Math.cos(3 * th), half: Math.tan(th / 2) })[kind] };
+},
+
+'Compound angle exact values'() {
+  const A = pick([15, 75, 105, 165, 195, 255, 285, 345]), a = rad(A), kind = ri(0, 4), t = degT(A);
+  const K5 = [
+    [R`\sin ${t}\cos ${t}`, R`\frac12\sin ${degT(2 * A)}`, Math.sin(2 * a) / 2, Math.sin(a) * Math.cos(a)],
+    [R`\tan ${t} + \cot ${t}`, R`\frac{\sin^2 + \cos^2}{\sin\cos} = \frac{2}{\sin ${degT(2 * A)}}`, 2 / Math.sin(2 * a), Math.tan(a) + 1 / Math.tan(a)],
+    [R`\cos^2 ${t} - \sin^2 ${t}`, R`\cos ${degT(2 * A)}`, Math.cos(2 * a), Math.cos(a) ** 2 - Math.sin(a) ** 2],
+    [R`\sin^4 ${t} - \cos^4 ${t}`, R`(\sin^2 - \cos^2)(\sin^2 + \cos^2) = -\cos ${degT(2 * A)}`, -Math.cos(2 * a), Math.sin(a) ** 4 - Math.cos(a) ** 4],
+    [R`\sin ${t} + \cos ${t}`, R`\sqrt2\sin(${t} + 45^\circ) = \sqrt2\sin ${degT(A + 45)}`, Math.SQRT2 * Math.sin(rad(A + 45)), Math.sin(a) + Math.cos(a)],
+  ][kind];
+  const ans = nice(K5[2]);
+  if (!ans) return null;
+  return { q: R`Find the exact value of $${K5[0]}$.`, answer: ans, steps: [R`Rewrite: $${K5[0]} = ${K5[1]}$.`, R`$= ${T(ans)}$.`], hint: 'Turn it into a double angle (or a single shifted sine) before expanding anything.', chk: () => K5[3] };
+},
+
+'Recognizing compound and double angle forms'() {
+  const kind = ri(0, 4);
+  if (kind === 0) { const A = 5 * ri(1, 8), B = 45 - A; return { q: R`Evaluate $(1 + \tan ${degT(A)})(1 + \tan ${degT(B)})$.`, answer: '2',
+    steps: [R`$${degT(A)} + ${degT(B)} = 45^\circ$, so $\tan(A + B) = 1 = \frac{\tan A + \tan B}{1 - \tan A\tan B}$.`, R`Hence $\tan A + \tan B + \tan A\tan B = 1$, and the product is $1 + 1 = 2$.`], hint: 'Notice the angles add to 45°.', chk: () => (1 + Math.tan(rad(A))) * (1 + Math.tan(rad(B))) }; }
+  if (kind === 1) { const A = 5 * ri(1, 11); return { q: R`Evaluate $\cos^2 ${degT(A)} + \cos^2 ${degT(60 + A)} + \cos^2 ${degT(60 - A)}$.`.replace('{-', '{-'), answer: '3/2',
+    steps: [R`$\cos^2 u = \frac{1 + \cos 2u}{2}$, so the sum is $\frac32 + \frac12\left[\cos ${degT(2 * A)} + \cos ${degT(120 + 2 * A)} + \cos ${degT(120 - 2 * A)}\right]$.`, R`$\cos(120^\circ + v) + \cos(120^\circ - v) = 2\cos 120^\circ\cos v = -\cos v$, so the bracket is $0$.`, R`Answer: $\frac32$.`], hint: 'Lower the powers with the double angle formula.', chk: () => Math.cos(rad(A)) ** 2 + Math.cos(rad(60 + A)) ** 2 + Math.cos(rad(60 - A)) ** 2 }; }
+  if (kind === 2) { const A = 5 * ri(1, 8), B = 45 - A; return { q: R`Evaluate $\tan ${degT(A)} + \tan ${degT(B)} + \tan ${degT(A)}\tan ${degT(B)}$.`, answer: '1',
+    steps: [R`$\tan 45^\circ = \frac{\tan ${degT(A)} + \tan ${degT(B)}}{1 - \tan ${degT(A)}\tan ${degT(B)}} = 1$.`, R`Cross-multiply: $\tan ${degT(A)} + \tan ${degT(B)} = 1 - \tan ${degT(A)}\tan ${degT(B)}$, so the expression is $1$.`], hint: 'The angles add to 45°.', chk: () => Math.tan(rad(A)) + Math.tan(rad(B)) + Math.tan(rad(A)) * Math.tan(rad(B)) }; }
+  const sin = kind === 3, A = pick([10, 15, 20, 40, 50]), fn = sin ? Math.sin : Math.cos, ans = nice(fn(rad(3 * A)) / 4);
+  return { q: R`Evaluate $${fT(sin ? 'sin' : 'cos')} ${degT(A)}\,${fT(sin ? 'sin' : 'cos')} ${degT(60 - A)}\,${fT(sin ? 'sin' : 'cos')} ${degT(60 + A)}$.`, answer: ans,
+    steps: [R`Identity: $${sin ? R`\sin A\sin(60^\circ - A)\sin(60^\circ + A) = \frac14\sin 3A` : R`\cos A\cos(60^\circ - A)\cos(60^\circ + A) = \frac14\cos 3A`}$ (expand the last two factors as a product of a sum and a difference).`, R`$\frac14${fT(sin ? 'sin' : 'cos')} ${degT(3 * A)} = ${T(ans)}$.`],
+    hint: R`Multiply out $(60^\circ - A)$ and $(60^\circ + A)$ factors first.`, chk: () => fn(rad(A)) * fn(rad(60 - A)) * fn(rad(60 + A)) };
+},
+
+'Identities with a given ratio'() {
+  const [p, q] = pick([[7, 5], [1, 2], [1, 3], [4, 3], [6, 5], [5, 4], [1, 5], [-1, 5], [-1, 2], [7, 13]]), kind = pick(['cube', 'four', 'tc', 'diff']);
+  const ans = { cube: frac(p * (3 * q * q - p * p), 2 * q ** 3), four: frac(2 * q ** 4 - (p * p - q * q) ** 2, 2 * q ** 4), tc: frac(2 * q * q, p * p - q * q), diff: frac(2 * q * q - p * p, q * q) }[kind];
+  const ask = { cube: R`\sin^3\theta + \cos^3\theta`, four: R`\sin^4\theta + \cos^4\theta`, tc: R`\tan\theta + \cot\theta`, diff: R`(\sin\theta - \cos\theta)^2` }[kind];
+  const P = frac(p * p - q * q, 2 * q * q), how = { cube: R`$(s + c)(s^2 - sc + c^2) = ${T(frac(p, q))}\left(1 - ${T(P).startsWith('-') ? `(${T(P)})` : T(P)}\right)$`, four: R`$(s^2 + c^2)^2 - 2s^2c^2 = 1 - 2\left(${T(P)}\right)^2$`, tc: R`$\frac{s^2 + c^2}{sc} = \frac{1}{sc}$`, diff: R`$1 - 2sc$` }[kind];
+  const th = Math.asin(p / q / Math.SQRT2) - Math.PI / 4, s = Math.sin(th), c = Math.cos(th);
+  return { q: R`If $\sin\theta + \cos\theta = ${T(frac(p, q))}$, find $${ask}$.`, answer: ans,
+    steps: [R`Square: $1 + 2\sin\theta\cos\theta = ${T(frac(p * p, q * q))}$, so $\sin\theta\cos\theta = ${T(P)}$.`, R`${how} $= ${T(ans)}$.`], hint: R`Get $\sin\theta\cos\theta$ first by squaring.`,
+    chk: () => ({ cube: s ** 3 + c ** 3, four: s ** 4 + c ** 4, tc: s / c + c / s, diff: (s - c) ** 2 })[kind] };
+},
+
+'Solving trig equations'() {
+  const s = Math.sin, c = Math.cos, t = Math.tan;
+  const opts = [
+    [R`\sin 2x = \frac{\sqrt3}{2}`, x => s(2 * x) - Math.sqrt(3) / 2, R`$2x \in [0, 4\pi)$: two laps of the circle`],
+    [R`\cos 2x + \cos x = 0`, x => c(2 * x) + c(x), R`$2\cos^2 x + \cos x - 1 = (2\cos x - 1)(\cos x + 1) = 0$`],
+    [R`\tan 2x = 1`, x => t(2 * x) - 1, R`$2x = \frac\pi4 + k\pi$, with $2x \in [0, 4\pi)$`],
+    [R`2\cos^2 x + 3\sin x - 3 = 0`, x => 2 * c(x) ** 2 + 3 * s(x) - 3, R`Use $\cos^2 x = 1 - \sin^2 x$: $(2\sin x - 1)(\sin x - 1) = 0$`],
+    [R`\sqrt3\sin x - \cos x = 1`, x => Math.sqrt(3) * s(x) - c(x) - 1, R`Rewrite as $2\sin\left(x - \frac\pi6\right) = 1$`],
+    [R`\sin x + \cos x = 1`, x => s(x) + c(x) - 1, R`Rewrite as $\sqrt2\sin\left(x + \frac\pi4\right) = 1$`],
+    [R`\cos 2x = \sin x`, x => c(2 * x) - s(x), R`$1 - 2\sin^2 x = \sin x$: $(2\sin x - 1)(\sin x + 1) = 0$`],
+    [R`\tan x = 2\sin x`, x => t(x) - 2 * s(x), R`$\sin x\left(\frac{1}{\cos x} - 2\right) = 0$`],
+    [R`4\sin^2 x\cos^2 x = 1`, x => 4 * s(x) ** 2 * c(x) ** 2 - 1, R`$\sin^2 2x = 1$`],
+    [R`\sin 3x = 1`, x => s(3 * x) - 1, R`$3x = \frac\pi2 + 2k\pi$ with $3x \in [0, 6\pi)$`],
+  ];
+  const [tex, f, note] = pick(opts), sols = solve(f);
+  return { q: R`Solve $${tex}$ for $0 \le x < 2\pi$. Give all solutions, separated by commas.`, answer: sols.join(', '),
+    steps: [R`${note}.`, R`List every solution in $[0, 2\pi)$.`, R`Solutions: $${T(sols.join(', '))}$.`], hint: 'Reduce to a single trig function of a single angle, then count laps.' };
+},
+
+'Counting solutions'() {
+  const k = ri(2, 6), m = ri(1, 5), fn = pick(['sin', 'cos', 'tan']), v = pick(fn === 'tan' ? ['0', '1', '-1', '√3', '-√3', '√3/3'] : NICE_V), vv = MM.value(v);
+  // every solution u = kx of these equations is a multiple of π/24, so scanning u covers them all
+  let n = 0; for (let j = 0; j <= 24 * m * k; j++) { const y = F[fn](j * Math.PI / 24); if (Math.abs(y - vv) < 1e-9) n++; }
+  return { q: R`How many solutions does $${fT(fn)}(${k}x) = ${T(v)}$ have for $0 \le x \le ${m === 1 ? '' : m}\pi$?`, answer: String(n),
+    steps: [R`Let $u = ${k}x$; $u$ runs over $[0, ${k * m}\pi]$, both ends included.`, R`Count solutions of $${fT(fn)} u = ${T(v)}$ there (watch the endpoints): $${n}$.`], hint: 'Substitute u = kx and count over the stretched interval, endpoints included.' };
+},
+
+'Period, amplitude and phase shift'() {
+  const kind = ri(0, 2);
+  if (kind === 0) { const a = ri(2, 8), b = ri(2, 8); if (a === b) return null; const g = MM.gcd(a, b); return { q: R`Find the period of $y = \sin(${a}x) + \cos(${b}x)$.`, answer: pim(2, g),
+    steps: [R`Periods: $\frac{2\pi}{${a}}$ and $\frac{2\pi}{${b}}$.`, R`The sum repeats at the least common multiple: $\frac{2\pi}{\gcd(${a}, ${b})} = ${T(pim(2, g))}$.`], hint: 'Least common multiple of the two periods.' }; }
+  if (kind === 1) { const k = ri(2, 6), fn = pick(['sq', 'abs', 'tan']); return { q: R`Find the period of $y = ${{ sq: R`\sin^2(${k}x)`, abs: R`\left|\cos(${k}x)\right|`, tan: R`\tan(${k}x) + \sin(${2 * k}x)` }[fn]}$.`, answer: pim(1, k),
+    steps: [fn === 'sq' ? R`$\sin^2 u = \frac{1 - \cos 2u}{2}$ has period $\pi$ in $u$.` : fn === 'abs' ? R`Taking $|\cdot|$ flips the negative half up, so the period halves to $\pi$ in $u$.` : R`$\tan u$ has period $\pi$; $\sin 2u$ has period $\pi$ too.`, R`With $u = ${k}x$: period $\frac{\pi}{${k}}$.`], hint: 'Squaring or |·| halves the period.' }; }
+  const [a0, b0] = pick([[3, 4], [5, 12], [8, 15], [6, 8]]), a = a0 * pick([-1, 1]), b = b0 * pick([-1, 1]), c = ri(-9, 9), mx = Math.random() < 0.5, h = Math.hypot(a, b);
+  return { q: R`Find the ${mx ? 'maximum' : 'minimum'} value of $${co(a)}\sin x ${b < 0 ? '-' : '+'} ${Math.abs(b)}\cos x ${MM.sg(c)}$.`.replace(' + 0$', '$'), answer: String(mx ? h + c : c - h),
+    steps: [R`$a\sin x + b\cos x = R\sin(x + \alpha)$ with $R = \sqrt{${a * a} + ${b * b}} = ${h}$.`, R`It ranges over $[-${h}, ${h}]$, so the ${mx ? 'maximum' : 'minimum'} is $${mx ? h + c : c - h}$.`], hint: R`Combine into one sine: amplitude $\sqrt{a^2 + b^2}$.`,
+    chk: () => (mx ? K.maxOn : K.minOn)(x => a * Math.sin(x) + b * Math.cos(x) + c, 0, 2 * Math.PI, 100000) };
+},
+
+'Sine law'() {
+  if (Math.random() < 0.55) {
+    const A = pick([30, 30, 45, 60, 120, 150]), b = 2 * ri(2, 10), h = b * Math.sin(rad(A));
+    const a = A >= 90 ? ri(2, 2 * b) : pick([Math.ceil(h) - 1, Math.round(h) === h ? h : Math.floor(h), Math.floor(h) + 1, b - 1, b, b + ri(1, 5)].filter(x => x > 0));
+    const n = A >= 90 ? (a > b ? 1 : 0) : a < h - 1e-9 ? 0 : Math.abs(a - h) < 1e-9 ? 1 : a < b ? 2 : 1;
+    return { q: R`How many non-congruent triangles have $\angle A = ${degT(A)}$, $a = ${a}$ and $b = ${b}$?`, answer: String(n),
+      steps: [A >= 90 ? R`$\angle A$ is obtuse, so $a$ must be the longest side: ${a > b ? R`$${a} > ${b}$, one triangle` : R`$${a} \le ${b}$, no triangle`}.` : R`Height from $C$: $h = b\sin A = ${T(nice(h))}$.`, ...(A < 90 ? [a < h - 1e-9 ? R`$a < h$: $a$ cannot reach the base, so $0$.` : Math.abs(a - h) < 1e-9 ? R`$a = h$: one right triangle.` : a < b ? R`$h < a < b$: the ambiguous case, $2$ triangles.` : R`$a \ge b$: exactly $1$.`] : [])],
+      hint: R`Compare $a$ with $h = b\sin A$ and with $b$.`,
+      chk: () => { const sB = b * Math.sin(rad(A)) / a; if (sB > 1 + 1e-12) return 0; const B1 = Math.asin(Math.min(1, sB)), Bs = Math.abs(B1 - Math.PI / 2) < 1e-6 ? [B1] : [B1, Math.PI - B1]; return Bs.filter(B => rad(A) + B < Math.PI - 1e-9).length; } };
+  }
+  const A = pick([30, 45, 60, 120, 135, 150]), a = ri(2, 16), ans = nice(a / (2 * Math.sin(rad(A))));
+  return { q: R`In $\triangle ABC$, $a = ${a}$ and $\angle A = ${degT(A)}$. Find the radius of the circumscribed circle.`, answer: ans,
+    steps: [R`Extended sine law: $\frac{a}{\sin A} = 2R$.`, R`$R = \frac{${a}}{2\sin ${degT(A)}} = \frac{${a}}{2\cdot ${T(exact('sin', rad(A)))}} = ${T(ans)}$.`], hint: R`$\frac{a}{\sin A} = 2R$.`, chk: () => a / 2 / Math.sin(rad(A)) };
+},
+
+'Cosine law'() {
+  const kind = ri(0, 2);
+  // side lengths a = BC, b = CA, c = AB with B = (0,0), C = (a,0)
+  const place = (a, b, c) => { const x = (a * a + c * c - b * b) / (2 * a); return [x, Math.sqrt(c * c - x * x)]; };
+  if (kind === 0) {
+    const [p, q, r, A0] = pick([[13, 14, 15, 84], [5, 5, 6, 12], [5, 5, 8, 12], [10, 13, 13, 60], [9, 10, 17, 36], [7, 15, 20, 42], [11, 13, 20, 66], [13, 20, 21, 126], [17, 25, 28, 210]]), s = ri(1, 2);
+    const [a, b, c] = MM.shuffle([p * s, q * s, r * s]);
+    return { q: R`Find the area of a triangle with sides $${a}$, $${b}$ and $${c}$.`, answer: String(A0 * s * s),
+      steps: [R`Heron: $s = \frac{${a} + ${b} + ${c}}{2} = ${(a + b + c) / 2}$.`, R`Area $= \sqrt{s(s - a)(s - b)(s - c)} = \sqrt{${(a + b + c) / 2}\cdot${(b + c - a) / 2}\cdot${(a + c - b) / 2}\cdot${(a + b - c) / 2}} = ${A0 * s * s}$.`],
+      hint: 'Heron’s formula (or drop an altitude).', chk: () => a * place(a, b, c)[1] / 2 };
+  }
+  const [a, b, c] = [ri(2, 12), ri(2, 12), ri(2, 12)].sort((x, y) => x - y);
+  if (a + b <= c) return null;
+  if (kind === 1) { const ans = frac(a * a + b * b - c * c, 2 * a * b); return { q: R`A triangle has sides $${a}$, $${b}$ and $${c}$. Find the cosine of its largest angle.`, answer: ans,
+    steps: [R`The largest angle is opposite $${c}$.`, R`$\cos C = \frac{${a * a} + ${b * b} - ${c * c}}{2\cdot${a}\cdot${b}} = ${T(ans)}$.`], hint: 'Opposite the longest side.',
+    chk: () => { const [x, y] = place(c, a, b), u = [-x, -y], v = [c - x, -y]; return (u[0] * v[0] + u[1] * v[1]) / Math.hypot(...u) / Math.hypot(...v); } }; }
+  const m2 = 2 * b * b + 2 * c * c - a * a, ans = MM.rad(1, m2, 2);
+  return { q: R`A triangle has sides $a = ${a}$, $b = ${b}$, $c = ${c}$. Find the length of the median from $A$ to side $a$.`, answer: ans,
+    steps: [R`Apollonius: $m_a^2 = \frac{2b^2 + 2c^2 - a^2}{4} = \frac{${2 * b * b} + ${2 * c * c} - ${a * a}}{4} = \frac{${m2}}{4}$.`, R`$m_a = ${T(ans)}$.`], hint: 'Cosine law in the two halves, or Apollonius’ theorem.',
+    chk: () => { const [x, y] = place(a, b, c); return Math.hypot(x - a / 2, y); } };
+},
+
+'Triangle area with sine'() {
+  const kind = ri(0, 2);
+  if (kind === 0) { const n = pick([3, 4, 6, 8, 12]), r = ri(1, 8), ans = nice(n / 2 * r * r * Math.sin(2 * Math.PI / n)); return { q: R`Find the area of a regular ${{ 3: 'triangle', 4: 'square', 6: 'hexagon', 8: 'octagon', 12: '12-gon' }[n]} inscribed in a circle of radius $${r}$.`, answer: ans,
+    steps: [R`Split into $${n}$ triangles with two sides $${r}$ and angle $\frac{360^\circ}{${n}} = ${degT(360 / n)}$.`, R`Area $= ${n}\cdot\frac12\cdot${r * r}\sin ${degT(360 / n)} = ${T(ans)}$.`], hint: R`Area of each slice: $\frac12 r^2\sin\theta$.`,
+    chk: () => K.area(Array.from({ length: n }, (_, i) => [r * Math.cos(2 * Math.PI * i / n), r * Math.sin(2 * Math.PI * i / n)])) }; }
+  if (kind === 1) { const th = pick([30, 45, 60, 120, 135, 150]), a = ri(2, 12), b = ri(2, 12), ans = nice(a * b * Math.sin(rad(th))); return { q: R`A parallelogram has sides $${a}$ and $${b}$ with an angle of $${degT(th)}$ between them. Find its area.`, answer: ans,
+    steps: [R`Two congruent triangles: area $= ab\sin\theta$.`, R`$= ${a * b}\cdot${T(exact('sin', rad(th)))} = ${T(ans)}$.`], hint: R`Parallelogram area $= ab\sin\theta$.`,
+    chk: () => K.area([[0, 0], [a, 0], [a + b * Math.cos(rad(th)), b * Math.sin(rad(th))], [b * Math.cos(rad(th)), b * Math.sin(rad(th))]]) }; }
+  const C = pick([30, 45, 60]), a = ri(2, 12), b = ri(2, 12), Kt = nice(a * b / 2 * Math.sin(rad(C)));
+  return { q: R`A triangle has sides $${a}$ and $${b}$, area $${T(Kt)}$, and an acute angle between those sides. Find that angle in degrees.`, answer: String(C),
+    steps: [R`$\frac12\cdot${a}\cdot${b}\sin C = ${T(Kt)}$, so $\sin C = ${T(exact('sin', rad(C)))}$.`, R`Acute: $C = ${degT(C)}$.`], hint: R`Solve $\frac12 ab\sin C = K$ for $\sin C$.`, chk: () => Math.asin(2 * MM.value(Kt) / (a * b)) * 180 / Math.PI };
+},
+
+'Degree and radian conversion'() {
+  const kind = ri(0, 2);
+  if (kind === 0) { const h = ri(1, 12), m = ri(0, 59), D2r = Math.abs(60 * h - 11 * m) % 720, D2 = Math.min(D2r, 720 - D2r); if (!D2) return null; return { q: R`At ${h}:${String(m).padStart(2, '0')}, what is the smaller angle between the hour and minute hands, in radians?`, answer: pim(D2, 360),
+    steps: [R`Minute hand: $6^\circ$ per minute, $${6 * m}^\circ$. Hour hand: $30^\circ$ per hour plus $0.5^\circ$ per minute, $${T(frac(60 * (h % 12) + m, 2))}^\circ$.`, R`Smaller angle: $${T(frac(D2, 2))}^\circ = ${T(frac(D2, 2))}\cdot\frac{\pi}{180} = ${T(pim(D2, 360))}$.`], hint: 'The hour hand moves too: 0.5° per minute.',
+    chk: () => { const d = Math.abs(((h % 12) * 30 + m / 2) - 6 * m) % 360; return Math.min(d, 360 - d) * Math.PI / 180; } }; }
+  if (kind === 1) { const r = ri(2, 40), n = pick([15, 20, 30, 45, 60, 90, 120, 150, 300]); return { q: R`A wheel of radius $${r}$ cm turns at $${n}$ revolutions per minute. How fast does a point on the rim move, in cm/s?`, answer: pim(r * n, 30),
+    steps: [R`Angular speed: $${n}\cdot 2\pi$ rad per $60$ s $= ${T(pim(n, 30))}$ rad/s.`, R`$v = r\omega = ${r}\cdot${T(pim(n, 30))} = ${T(pim(r * n, 30))}$ cm/s.`], hint: R`$v = r\omega$, with $\omega$ in rad/s.`, chk: () => 2 * Math.PI * r * n / 60 }; }
+  const r = ri(2, 20), D = 5 * ri(1, 71);
+  return { q: R`Find the length of an arc of a circle of radius $${r}$ subtending $${degT(D)}$ at the centre.`, answer: pim(r * D, 180),
+    steps: [R`$${degT(D)} = ${T(pim(D, 180))}$ rad.`, R`$s = r\theta = ${r}\cdot${T(pim(D, 180))} = ${T(pim(r * D, 180))}$.`], hint: R`Convert to radians, then $s = r\theta$.`, chk: () => r * D * Math.PI / 180 };
+},
+};
+for (const t of templates) t.hard = HARD[t.name];
+
 MM.gens.trig = { name: 'Trigonometry', templates };
 })();
 
@@ -1392,6 +2108,234 @@ const templates = [
 } },
 ];
 
+// ---------- Hard tier: multi-step versions. Each chk() recomputes the answer numerically. ----------
+const K = MM.chk, co = k => k === 1 ? '' : k === -1 ? '-' : String(k), deg = d => d * Math.PI / 180, par = n => n < 0 ? `(${n})` : String(n);
+const pair = (x, y) => `(${x}, ${y})`;
+// y = mx + b with rational m = mn/md, b = bn/bd: ascii answer and TeX
+const lineAns = (mn, md, bn, bd) => {
+  const m = frac(mn, md), b = frac(bn, bd), mPart = m === '0' ? '' : m === '1' ? 'x' : m === '-1' ? '-x' : `(${m})x`;
+  return { answer: (mPart + (b === '0' ? '' : (mPart ? (b[0] === '-' ? ` - ${b.slice(1)}` : ` + ${b}`) : b))) || '0', answerTex: poly([[mn, md], [bn, bd]]) };
+};
+const HARD = {
+'Pythagorean theorem'() {
+  if (Math.random() < 0.5) {
+    const [L, pairs] = pick([[25, [[7, 24], [15, 20]]], [65, [[16, 63], [25, 60], [33, 56], [39, 52]]], [85, [[13, 84], [36, 77], [40, 75], [51, 68]]], [50, [[14, 48], [30, 40]]]]);
+    const or = pairs.flatMap(([a, b]) => [[a, b], [b, a]]), [x1, y1] = pick(or), [x2, y2] = pick(or.filter(([, y]) => y < y1)) || [];
+    if (x2 === undefined) return null;
+    return { q: R`A $${L}$ m ladder leans against a wall with its foot $${x1}$ m from the wall. The top slides down $${y1 - y2}$ m. How far does the foot slide out, in m?`, answer: String(x2 - x1),
+      steps: [R`Top starts at $\sqrt{${L}^2 - ${x1}^2} = ${y1}$ m and ends at $${y2}$ m.`, R`New foot distance: $\sqrt{${L}^2 - ${y2}^2} = ${x2}$ m.`, R`It slides $${x2} - ${x1} = ${x2 - x1}$ m.`],
+      hint: 'Pythagoras before and after; the ladder length is fixed.', chk: () => Math.sqrt(L * L - (y1 - (y1 - y2)) ** 2) - Math.sqrt(L * L - y1 * y1) };
+  }
+  const a = ri(1, 8), b = ri(1, 8), c = ri(1, 8), fd = (u, v) => T(rad(1, u * u + v * v));
+  return { q: R`A box has face diagonals $${fd(a, b)}$, $${fd(b, c)}$ and $${fd(a, c)}$. Find the length of its space diagonal.`, answer: rad(1, a * a + b * b + c * c),
+    steps: [R`With edges $x, y, z$: $x^2 + y^2 = ${a * a + b * b}$, $y^2 + z^2 = ${b * b + c * c}$, $x^2 + z^2 = ${a * a + c * c}$.`, R`Add and halve: $x^2 + y^2 + z^2 = \frac{${2 * (a * a + b * b + c * c)}}{2} = ${a * a + b * b + c * c}$.`, R`Space diagonal $= ${T(rad(1, a * a + b * b + c * c))}$.`],
+    hint: 'You never need the edges themselves: add the three equations.', chk: () => Math.hypot(a, b, c) };
+},
+
+'Areas and arcs'() {
+  const kind = ri(0, 3);
+  if (kind === 0) { const n = pick([3, 4, 6, 8]), s = ri(2, 12); return { q: R`Find the area of the ring between the circumscribed and inscribed circles of a regular ${{ 3: 'triangle', 4: 'square', 6: 'hexagon', 8: 'octagon' }[n]} with side $${s}$.`, answer: pim(s * s, 4),
+    steps: [R`From the centre, the circumradius $R$, the inradius $r$ and half a side form a right triangle: $R^2 - r^2 = \left(\frac{${s}}{2}\right)^2$.`, R`Ring area $= \pi(R^2 - r^2) = ${T(pim(s * s, 4))}$ (the same for every regular polygon!).`], hint: R`You only need $R^2 - r^2$.`,
+    chk: () => Math.PI * ((s / (2 * Math.sin(Math.PI / n))) ** 2 - (s / (2 * Math.tan(Math.PI / n))) ** 2) }; }
+  if (kind === 1) { const h = ri(2, 12), ans = rad(h * h, 3, 3); return { q: R`An equilateral triangle has height $${h}$. Find its area.`, answer: ans,
+    steps: [R`Side $s$: $h = \frac{\sqrt3}{2}s$, so $s = \frac{${2 * h}}{\sqrt3}$.`, R`Area $= \frac12 sh = \frac{${h * h}}{\sqrt3} = ${T(ans)}$.`], hint: R`Area $= \frac{h^2}{\sqrt3}$ for an equilateral triangle.`, chk: () => Math.sqrt(3) / 4 * (2 * h / Math.sqrt(3)) ** 2 }; }
+  if (kind === 2) { const d = ri(2, 12), ans = rad(d * d, 3, 2); return { q: R`A regular hexagon has a short diagonal (joining vertices two apart) of length $${d}$. Find its area.`, answer: ans,
+    steps: [R`A short diagonal is $s\sqrt3$, so $s^2 = \frac{${d * d}}{3}$.`, R`Area $= \frac{3\sqrt3}{2}s^2 = \frac{3\sqrt3}{2}\cdot\frac{${d * d}}{3} = ${T(ans)}$.`], hint: 'Find the side first.', chk: () => 3 * Math.sqrt(3) / 2 * (d / Math.sqrt(3)) ** 2 }; }
+  const P = 4 * ri(2, 15);
+  return { q: R`A sector has perimeter $${P}$ (two radii plus the arc). What is its largest possible area?`, answer: String(P * P / 16),
+    steps: [R`Radius $r$, arc $${P} - 2r$; area $= \frac12 r(${P} - 2r)$.`, R`Maximized at $r = ${P / 4}$ (vertex of the parabola).`, R`Area $= \frac12\cdot${P / 4}\cdot${P / 2} = ${P * P / 16}$.`], hint: R`Sector area $= \frac12 r s$ where $s$ is the arc.`, chk: () => K.maxOn(r => r * (P - 2 * r) / 2, 0, P / 2) };
+},
+
+'Volumes and surface areas'() {
+  const kind = ri(0, 2);
+  if (kind === 0) { const [a, b, c] = pick(TRIPLES.slice(0, 3)), s = ri(1, 2), [r, h] = Math.random() < 0.5 ? [a * s, b * s] : [b * s, a * s]; return { q: R`A cone has slant height $${c * s}$ and base radius $${r}$. Find its volume.`, answer: pim(r * r * h, 3),
+    steps: [R`Height: $\sqrt{${(c * s) ** 2} - ${r * r}} = ${h}$.`, R`$V = \frac13\pi r^2h = \frac13\pi(${r * r})(${h}) = ${T(pim(r * r * h, 3))}$.`], hint: 'Find the height first.', chk: () => Math.PI * r * r * Math.sqrt((c * s) ** 2 - r * r) / 3 }; }
+  if (kind === 1) { const r = ri(1, 6); return { q: R`A sphere has volume $${T(pim(4 * r ** 3, 3))}$. Find its surface area.`, answer: pim(4 * r * r),
+    steps: [R`$\frac43\pi r^3 = ${T(pim(4 * r ** 3, 3))}$ gives $r^3 = ${r ** 3}$, $r = ${r}$.`, R`$A = 4\pi r^2 = ${T(pim(4 * r * r))}$.`], hint: 'Recover r from the volume.', chk: () => 4 * Math.PI * Math.cbrt(3 * (4 * Math.PI * r ** 3 / 3) / (4 * Math.PI)) ** 2 }; }
+  const r = ri(1, 4), Rr = r + ri(1, 4), h = ri(1, 9), n = h * (Rr * Rr + Rr * r + r * r);
+  return { q: R`A frustum of a cone has base radii $${Rr}$ and $${r}$ and height $${h}$. Find its volume.`, answer: pim(n, 3),
+    steps: [R`$V = \frac{\pi h}{3}(R^2 + Rr + r^2)$.`, R`$= \frac{${h}\pi}{3}(${Rr * Rr} + ${Rr * r} + ${r * r}) = ${T(pim(n, 3))}$.`], hint: 'Big cone minus small cone, or the frustum formula.',
+    chk: () => { const H = h * Rr / (Rr - r); return Math.PI / 3 * (Rr * Rr * H - r * r * (H - h)); } };
+},
+
+'Similar figures'() {
+  const kind = ri(0, 2);
+  if (kind === 0) { const n = ri(2, 5), m = ri(1, n - 1), empty = Math.random() < 0.5, ans = empty ? frac(n ** 3 - m ** 3, n ** 3) : frac(m ** 3, n ** 3); return { q: R`An upright cone (point down) is filled with water to $${T(frac(m, n))}$ of its height. What fraction of the cone is ${empty ? 'empty' : 'full of water'}?`, answer: ans,
+    steps: [R`The water forms a similar cone with scale factor $${T(frac(m, n))}$.`, R`Volumes scale by the cube: $${T(frac(m ** 3, n ** 3))}$.`, ...(empty ? [R`Empty: $1 - ${T(frac(m ** 3, n ** 3))} = ${T(ans)}$.`] : [])], hint: 'Volume ratio = (length ratio)³.', chk: () => { const v = (m / n) ** 3; return empty ? 1 - v : v; } }; }
+  if (kind === 1) { const p = ri(1, 5), q = ri(1, 5), k = ri(1, 4), A = k * (p + q) ** 2; return { q: R`In $\triangle ABC$ (area $${A}$), $D$ on $AB$ and $E$ on $AC$ have $DE \parallel BC$ and $AD : DB = ${p} : ${q}$. Find the area of trapezoid $DECB$.`, answer: String(A - k * p * p),
+    steps: [R`$\triangle ADE \sim \triangle ABC$ with ratio $\frac{${p}}{${p + q}}$, so its area is $${A}\cdot\frac{${p * p}}{${(p + q) ** 2}} = ${k * p * p}$.`, R`Trapezoid: $${A} - ${k * p * p} = ${A - k * p * p}$.`], hint: 'Area ratio = (side ratio)²; subtract.', chk: () => A * (1 - (p / (p + q)) ** 2) }; }
+  const [a, b, c] = pick(TRIPLES.slice(0, 4)), s = ri(1, 3), seg = Math.random() < 0.5, ans = seg ? frac(a * a * s, c) : frac(a * b * s, c);
+  return { q: R`A right triangle has legs $${a * s}$ and $${b * s}$. Find ${seg ? R`the length of the part of the hypotenuse adjacent to the leg $${a * s}$, cut off by the altitude to the hypotenuse` : 'the altitude to the hypotenuse'}.`, answer: ans,
+    steps: [R`Hypotenuse $${c * s}$.`, seg ? R`The altitude splits the triangle into similar copies: segment $= \frac{(${a * s})^2}{${c * s}} = ${T(ans)}$.` : R`Twice the area two ways: $${a * s}\cdot${b * s} = ${c * s}\cdot h$, so $h = ${T(ans)}$.`], hint: 'Use area two ways, or the similar triangles.',
+    chk: () => { const A = [a * s, 0], B = [0, b * s], t = (a * s) ** 2 / ((a * s) ** 2 + (b * s) ** 2), F = [A[0] * (1 - t), B[1] * t]; return seg ? K.dist(A, F) : Math.hypot(...F); } };
+},
+
+'Circle theorems'() {
+  const kind = ri(0, 3);
+  if (kind === 0) { const ap = ri(2, 12), pb = ri(2, 12), cp = ri(2, 12), ans = frac(ap * pb, cp); return { q: R`Chords $AB$ and $CD$ of a circle meet at $P$. If $AP = ${ap}$, $PB = ${pb}$ and $CP = ${cp}$, find $PD$.`, answer: ans,
+    steps: [R`Intersecting chords: $AP\cdot PB = CP\cdot PD$.`, R`$PD = \frac{${ap}\cdot${pb}}{${cp}} = ${T(ans)}$.`], hint: 'Products of the chord pieces are equal.', chk: () => ap * pb / cp }; }
+  if (kind === 1) { const pa = ri(1, 9), ab = ri(1, 12), ans = rad(1, pa * (pa + ab)); return { q: R`From an external point $P$, a secant meets a circle at $A$ then $B$ with $PA = ${pa}$ and $AB = ${ab}$. Find the length of a tangent from $P$.`, answer: ans,
+    steps: [R`Tangent-secant: $PT^2 = PA\cdot PB = ${pa}\cdot${pa + ab} = ${pa * (pa + ab)}$.`, R`$PT = ${T(ans)}$.`], hint: R`$PT^2 = PA\cdot PB$ (whole secant, not just the chord).`, chk: () => Math.sqrt(pa * (pa + ab)) }; }
+  if (kind === 2) { const th = pick([60, 90, 120]), r = ri(2, 12), ans = nice(r / Math.tan(deg(th / 2))); return { q: R`Two tangents from $P$ to a circle of radius $${r}$ meet at an angle of $${th}^\circ$. Find the length of each tangent.`, answer: ans,
+    steps: [R`$OP$ bisects the angle; triangle $OTP$ has a right angle at $T$ and $\angle P = ${th / 2}^\circ$.`, R`$PT = \frac{r}{\tan ${th / 2}^\circ} = ${T(ans)}$.`], hint: 'Radius ⟂ tangent; the centre line bisects the angle.', chk: () => r * Math.cos(deg(th / 2)) / Math.sin(deg(th / 2)) }; }
+  const th = pick([30, 45, 60, 120, 135, 150]), R0 = ri(2, 12), ans = nice(2 * R0 * Math.sin(deg(th)));
+  return { q: R`A chord of a circle of radius $${R0}$ subtends an inscribed angle of $${th}^\circ$. Find the length of the chord.`, answer: ans,
+    steps: [R`The central angle is $${2 * th}^\circ$ (or an inscribed angle sees chord $= 2R\sin\theta$).`, R`Chord $= 2\cdot${R0}\sin ${th}^\circ = ${T(ans)}$.`], hint: R`Chord $= 2R\sin(\text{inscribed angle})$.`, chk: () => 2 * R0 * Math.sin(Math.min(2 * deg(th), 2 * Math.PI - 2 * deg(th)) / 2) };
+},
+
+'Distance between points'() {
+  if (Math.random() < 0.5) {
+    const x1 = ri(-8, 8), y1 = ri(-8, 8), x2 = ri(-8, 8), y2 = ri(-8, 8);
+    if (x1 === x2) return null;
+    const ans = frac(x2 * x2 + y2 * y2 - x1 * x1 - y1 * y1, 2 * (x2 - x1));
+    return { q: R`Find the point on the $x$-axis equidistant from $${pair(x1, y1)}$ and $${pair(x2, y2)}$. Give its $x$-coordinate.`, answer: ans,
+      steps: [R`$(x - ${par(x1)})^2 + ${y1 * y1} = (x - ${par(x2)})^2 + ${y2 * y2}$.`, R`The $x^2$ cancel: $${2 * (x2 - x1)}x = ${x2 * x2 + y2 * y2 - x1 * x1 - y1 * y1}$.`, R`$x = ${T(ans)}$.`], hint: 'Set the squared distances equal; it becomes linear.',
+      chk: () => K.roots(x => (x - x1) ** 2 + y1 * y1 - (x - x2) ** 2 - y2 * y2, -300, 300) };
+  }
+  const [a, b, c] = pick(TRIPLES.slice(0, 4)), s = ri(1, 2), x1 = ri(-6, 6), x2 = x1 + a * s * pick([-1, 1]), y2 = ri(-8, 8);
+  return { q: R`The distance from $(${x1}, k)$ to $${pair(x2, y2)}$ is $${c * s}$. Find all possible $k$.`, answer: `${y2 - b * s}, ${y2 + b * s}`,
+    steps: [R`$${(a * s) ** 2} + (k - ${par(y2)})^2 = ${(c * s) ** 2}$.`, R`$(k - ${par(y2)})^2 = ${(b * s) ** 2}$, so $k = ${y2} \pm ${b * s}$.`], hint: 'Two answers: above and below.', chk: () => K.roots(k => Math.hypot(x2 - x1, y2 - k) - c * s, -100, 100) };
+},
+
+'Midpoints'() {
+  const kind = ri(0, 2), A = [ri(-9, 9), ri(-9, 9)], B = [ri(-9, 9), ri(-9, 9)], C = [ri(-9, 9), ri(-9, 9)];
+  if (kind === 0) { const D = [A[0] + C[0] - B[0], A[1] + C[1] - B[1]]; return { q: R`$ABCD$ is a parallelogram with $A${pair(...A)}$, $B${pair(...B)}$, $C${pair(...C)}$. Find $D$, as $(x, y)$.`, answer: pair(...D),
+    steps: [R`The diagonals bisect each other: midpoint of $AC$ = midpoint of $BD$.`, R`$D = A + C - B = ${pair(...D)}$.`], hint: 'Diagonals of a parallelogram share a midpoint.', chk: () => { const M = [(A[0] + C[0]) / 2, (A[1] + C[1]) / 2]; return [2 * M[0] - B[0], 2 * M[1] - B[1]]; } }; }
+  if (kind === 1) { const m = ri(1, 4), n = ri(1, 4), P = [0, 1].map(i => frac(n * A[i] + m * B[i], m + n)); return { q: R`$P$ lies on segment $AB$ with $AP : PB = ${m} : ${n}$, where $A = ${pair(...A)}$ and $B = ${pair(...B)}$. Find $P$, as $(x, y)$.`, answer: `(${P[0]}, ${P[1]})`,
+    steps: [R`$P = A + \frac{${m}}{${m + n}}(B - A)$.`, R`$= \left(${T(P[0])}, ${T(P[1])}\right)$.`], hint: 'Move the fraction m/(m+n) of the way from A to B.', chk: () => [0, 1].map(i => A[i] + m / (m + n) * (B[i] - A[i])) }; }
+  const G = [0, 1].map(i => frac(A[i] + B[i] + C[i], 3));
+  return { q: R`Find the centroid of the triangle with vertices $${pair(...A)}$, $${pair(...B)}$, $${pair(...C)}$, as $(x, y)$.`, answer: `(${G[0]}, ${G[1]})`,
+    steps: [R`The centroid averages the vertices.`, R`$\left(\frac{${A[0]} + ${par(B[0])} + ${par(C[0])}}{3}, \frac{${A[1]} + ${par(B[1])} + ${par(C[1])}}{3}\right) = \left(${T(G[0])}, ${T(G[1])}\right)$.`], hint: 'Average all three vertices.',
+    chk: () => { const M = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2]; return [0, 1].map(i => A[i] + 2 / 3 * (M[i] - A[i])); } };
+},
+
+'Slopes'() {
+  if (Math.random() < 0.5) {
+    const x1 = ri(-6, 0), x2 = x1 + ri(1, 5), x3 = x2 + ri(1, 5), y1 = ri(-9, 9), y3 = ri(-9, 9), ans = frac(y1 * (x3 - x1) + (y3 - y1) * (x2 - x1), x3 - x1);
+    return { q: R`The points $${pair(x1, y1)}$, $(${x2}, k)$ and $${pair(x3, y3)}$ are collinear. Find $k$.`, answer: ans,
+      steps: [R`Slope from the outer points: $\frac{${y3} - ${par(y1)}}{${x3} - ${par(x1)}} = ${T(frac(y3 - y1, x3 - x1))}$.`, R`$k = ${y1} + \left(${T(frac(y3 - y1, x3 - x1))}\right)(${x2} - ${par(x1)}) = ${T(ans)}$.`], hint: 'Equal slopes along the line.',
+      chk: () => K.roots(k => (x2 - x1) * (y3 - y1) - (k - y1) * (x3 - x1), -300, 300) };
+  }
+  const a = pick([-4, -3, -2, 0, 2, 3, 4, 5]), perp = a !== 0 && Math.random() < 0.3, [n2, d2] = perp ? [-1, a] : [a + 1, 1 - a], c1 = ri(-9, 9), c2 = ri(-9, 9);
+  const line2 = d2 < 0 ? R`${poly([-n2, 0])} + ${-d2}y${MM.sg(c2)} = 0` : R`${poly([n2, 0])} - ${d2 === 1 ? '' : d2}y${MM.sg(c2)} = 0`;
+  const m2 = frac(n2, d2), ang = perp ? 90 : 45;
+  return { q: R`Find the acute angle, in degrees, between the lines $y = ${poly([a, c1])}$ and $${line2.replace(' + 0 = 0', ' = 0').replace(/^0 [+-] /, '')}$.`, answer: String(ang),
+    steps: [R`Slopes: $${a}$ and $${T(m2)}$.`, perp ? R`$m_1m_2 = -1$, so the lines are perpendicular.` : R`$\tan\theta = \left|\frac{m_2 - m_1}{1 + m_1m_2}\right| = 1$.`, R`$\theta = ${ang}^\circ$.`], hint: R`$\tan\theta = \left|\frac{m_2 - m_1}{1 + m_1 m_2}\right|$.`,
+    chk: () => { const d = Math.abs(Math.atan(a) - Math.atan(n2 / d2)) * 180 / Math.PI; return Math.min(d, 180 - d); } };
+},
+
+'Equations of lines'() {
+  if (Math.random() < 0.5) {
+    const x1 = ri(-8, 8), y1 = ri(-8, 8), x2 = ri(-8, 8), y2 = ri(-8, 8);
+    if (x1 === x2 || y1 === y2) return null;
+    // perpendicular bisector: 2(x2-x1)x + 2(y2-y1)y = x2²+y2²-x1²-y1²
+    const dx = x2 - x1, dy = y2 - y1, rhs = x2 * x2 + y2 * y2 - x1 * x1 - y1 * y1, L = lineAns(-dx, dy, rhs, 2 * dy);
+    return { q: R`Find the perpendicular bisector of the segment from $${pair(x1, y1)}$ to $${pair(x2, y2)}$. Answer as $y = mx + b$.`, ...L, mode: 'expr',
+      steps: [R`Midpoint $\left(${T(frac(x1 + x2, 2))}, ${T(frac(y1 + y2, 2))}\right)$; segment slope $${T(frac(dy, dx))}$, so the bisector's slope is $${T(frac(-dx, dy))}$.`, R`Through the midpoint: $y = ${L.answerTex}$.`], hint: 'Midpoint plus negative-reciprocal slope.',
+      chk: () => x => (rhs - 2 * dx * x) / (2 * dy) };
+  }
+  const [a0, b0, c0] = pick(TRIPLES.slice(0, 3)), s = ri(1, 2), a = a0 * s * pick([-1, 1]), b = b0 * s * pick([-1, 1]), r2 = (c0 * s) ** 2, L = lineAns(-a, b, r2, b);
+  return { q: R`Find the tangent line to $x^2 + y^2 = ${r2}$ at $${pair(a, b)}$. Answer as $y = mx + b$.`, ...L, mode: 'expr',
+    steps: [R`The radius to $${pair(a, b)}$ has slope $${T(frac(b, a))}$; the tangent is perpendicular: slope $${T(frac(-a, b))}$.`, R`$y - ${par(b)} = ${T(frac(-a, b))}(x - ${par(a)})$, i.e. $${a}x + ${par(b)}y = ${r2}$: $y = ${L.answerTex}$.`], hint: 'Tangent ⟂ radius.',
+    chk: () => x => b - a / b * (x - a) };
+},
+
+'Circles in the plane'() {
+  const kind = ri(0, 2), h = ri(-6, 6), k = ri(-6, 6);
+  if (kind === 0) {
+    const A = ri(2, 4), r2 = pick([4, 9, 16, 25, 2, 5, 8, 10, 13]), D = -2 * A * h, E = -2 * A * k, Fc = A * (h * h + k * k - r2);
+    return { q: R`Find the radius of the circle $${A}x^2 + ${A}y^2 ${D ? MM.sg(D, 'x') : ''} ${E ? MM.sg(E, 'y') : ''} ${Fc ? MM.sg(Fc) : ''} = 0$.`.replace(/  +/g, ' '), answer: rad(1, r2),
+      steps: [R`Divide by $${A}$: $x^2 + y^2 ${MM.sg(-2 * h, 'x')} ${MM.sg(-2 * k, 'y')} ${MM.sg(h * h + k * k - r2)} = 0$.`.replace(/ \+ 0[xy]?/g, ''), R`Complete the squares: $(x - ${par(h)})^2 + (y - ${par(k)})^2 = ${r2}$.`, R`$r = ${T(rad(1, r2))}$.`], hint: 'Divide by the leading coefficient first.',
+      chk: () => Math.sqrt((D / (2 * A)) ** 2 + (E / (2 * A)) ** 2 - Fc / A) };
+  }
+  if (kind === 1) {
+    const r = ri(3, 9), d = ri(0, r - 1), vert = Math.random() < 0.5, c = (vert ? h : k) + d * pick([-1, 1]), ans = rad(2, r * r - d * d);
+    return { q: R`Find the length of the chord that the line $${vert ? 'x' : 'y'} = ${c}$ cuts from the circle $(x - ${par(h)})^2 + (y - ${par(k)})^2 = ${r * r}$.`, answer: ans,
+      steps: [R`The line is $${d}$ from the centre $${pair(h, k)}$.`, R`Half-chord $= \sqrt{${r * r} - ${d * d}}$, so the chord is $2\sqrt{${r * r - d * d}} = ${T(ans)}$.`], hint: 'Perpendicular from the centre bisects the chord.',
+      chk: () => { const rs = K.roots(t => (vert ? (c - h) ** 2 + (t - k) ** 2 : (t - h) ** 2 + (c - k) ** 2) - r * r, -40, 40); return rs[1] - rs[0]; } };
+  }
+  const r = ri(1, 6), px = h + ri(-9, 9), py = k + ri(-9, 9), t2 = (px - h) ** 2 + (py - k) ** 2 - r * r;
+  if (t2 <= 0) return null;
+  return { q: R`Find the length of a tangent from $${pair(px, py)}$ to the circle $(x - ${par(h)})^2 + (y - ${par(k)})^2 = ${r * r}$.`, answer: rad(1, t2),
+    steps: [R`Distance to the centre squared: $${(px - h) ** 2} + ${(py - k) ** 2} = ${t2 + r * r}$.`, R`Tangent² $=$ distance² $-$ radius² $= ${t2}$, so the tangent is $${T(rad(1, t2))}$.`], hint: 'Radius ⟂ tangent: Pythagoras.',
+    chk: () => Math.sqrt(Math.hypot(px - h, py - k) ** 2 - r * r) };
+},
+
+'Vectors: dot product and magnitude'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const a = ri(1, 8), b = ri(1, 8), th = pick([60, 90, 120]), minus = Math.random() < 0.5, cs = { 60: 1, 90: 0, 120: -1 }[th], s = a * a + b * b + (minus ? -1 : 1) * a * b * cs;
+    return { q: R`$|\vec u| = ${a}$, $|\vec v| = ${b}$ and the angle between them is $${th}^\circ$. Find $|\vec u ${minus ? '-' : '+'} \vec v|$.`, answer: rad(1, s),
+      steps: [R`$|\vec u ${minus ? '-' : '+'} \vec v|^2 = |\vec u|^2 + |\vec v|^2 ${minus ? '-' : '+'} 2\vec u\cdot\vec v$, with $\vec u\cdot\vec v = ${a}\cdot${b}\cos ${th}^\circ = ${T(frac(a * b * cs, 2))}$.`, R`$= ${a * a} + ${b * b} ${minus ? '-' : '+'} ${par(a * b * cs)} = ${s}$, so the length is $${T(rad(1, s))}$.`], hint: R`Expand $|\vec w|^2 = \vec w\cdot\vec w$.`,
+      chk: () => { const v = [b * Math.cos(deg(th)), b * Math.sin(deg(th))], sg2 = minus ? -1 : 1; return Math.hypot(a + sg2 * v[0], sg2 * v[1]); } };
+  }
+  if (kind === 1) {
+    const [p, q, h] = pick([[3, 4, 5], [5, 12, 13], [6, 8, 10], [8, 15, 17]]), v = MM.shuffle([p, q]).map(x => x * pick([-1, 1])), u = [nz(-9, 9), nz(-9, 9)], dot = u[0] * v[0] + u[1] * v[1];
+    return { q: R`Find the scalar projection of $\vec u = \langle ${u.join(', ')}\rangle$ onto $\vec v = \langle ${v.join(', ')}\rangle$.`, answer: frac(dot, h),
+      steps: [R`$\vec u\cdot\vec v = ${dot}$ and $|\vec v| = ${h}$.`, R`Scalar projection $= \frac{\vec u\cdot\vec v}{|\vec v|} = ${T(frac(dot, h))}$.`], hint: R`$\frac{\vec u\cdot\vec v}{|\vec v|}$.`,
+      chk: () => Math.hypot(...u) * Math.cos(Math.atan2(u[1], u[0]) - Math.atan2(v[1], v[0])) };
+  }
+  const u = [ri(-3, 3), ri(-3, 3), ri(-3, 3)], v = [ri(-3, 3), ri(-3, 3), ri(-3, 3)], cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], s = cr.reduce((a, x) => a + x * x, 0);
+  if (!s) return null;
+  return { q: R`Find the area of the parallelogram spanned by $\langle ${u.join(', ')}\rangle$ and $\langle ${v.join(', ')}\rangle$.`, answer: rad(1, s),
+    steps: [R`$\vec u\times\vec v = \langle ${cr.join(', ')}\rangle$.`, R`Area $= |\vec u\times\vec v| = \sqrt{${s}} = ${T(rad(1, s))}$.`], hint: R`Area $= |\vec u\times\vec v|$.`,
+    chk: () => { const d = (a, b) => a.reduce((t, x, i) => t + x * b[i], 0); return Math.sqrt(d(u, u) * d(v, v) - d(u, v) ** 2); } };
+},
+
+'Angle between vectors'() {
+  if (Math.random() < 0.5) {
+    const a = ri(1, 8), b = ri(1, 8), th = pick([60, 90, 120]), s = a * a + b * b + a * b * { 60: 1, 90: 0, 120: -1 }[th];
+    if (s <= 0) return null;
+    return { q: R`$|\vec u| = ${a}$, $|\vec v| = ${b}$ and $|\vec u + \vec v| = ${T(rad(1, s))}$. Find the angle between $\vec u$ and $\vec v$, in degrees.`, answer: String(th),
+      steps: [R`$|\vec u + \vec v|^2 = ${a * a} + ${b * b} + 2\vec u\cdot\vec v = ${s}$, so $\vec u\cdot\vec v = ${T(frac(s - a * a - b * b, 2))}$.`, R`$\cos\theta = \frac{${T(frac(s - a * a - b * b, 2))}}{${a * b}} = ${T(frac(s - a * a - b * b, 2 * a * b))}$, so $\theta = ${th}^\circ$.`], hint: R`Expand $|\vec u + \vec v|^2$.`,
+      chk: () => Math.acos((s - a * a - b * b) / (2 * a * b)) * 180 / Math.PI };
+  }
+  const p = ri(1, 6), q = ri(1, 6), r = ri(1, 6), num = r * p - q, den = p * q - r;
+  if (!den || ![0, 0.5, -0.5].includes(num / den)) return null;
+  const c = num / den, th = Math.round(Math.acos(c) * 180 / Math.PI);
+  return { q: R`$\vec u$ and $\vec v$ are unit vectors with $(\vec u ${MM.sg(p, R`\vec v`)}) \perp (${co(q)}\vec u - ${r === 1 ? '' : r}\vec v)$. Find the angle between them, in degrees.`, answer: String(th),
+    steps: [R`Dot product $0$: $${q}|\vec u|^2 - ${r * p}|\vec v|^2 + (${p * q} - ${r})\vec u\cdot\vec v = 0$.`, R`With unit vectors: $${q - r * p} + ${den}\cos\theta = 0$, so $\cos\theta = ${T(frac(num, den))}$.`, R`$\theta = ${th}^\circ$.`], hint: R`Expand the dot product; $|\vec u| = |\vec v| = 1$.`,
+    chk: () => { for (let d = 0; d <= 180; d++) { const t = deg(d), u = [1, 0], v = [Math.cos(t), Math.sin(t)]; if (Math.abs((u[0] + p * v[0]) * (q * u[0] - r * v[0]) + (p * v[1]) * (-r * v[1])) < 1e-9) return d; } return NaN; } };
+},
+
+'Perpendicular and parallel vectors'() {
+  if (Math.random() < 0.5) {
+    const r1 = nz(-6, 6), r2 = nz(-6, 6);
+    if (r1 === r2) return null;
+    const P = r1 * r2, a = pick(MM.chk.divisors(Math.abs(P))) * pick([-1, 1]), c = P / a, b = -(r1 + r2);
+    return { q: R`Find all $k$ such that $\langle k, ${a}, ${b}\rangle \perp \langle k, ${c}, k\rangle$.`, answer: `${Math.min(r1, r2)}, ${Math.max(r1, r2)}`,
+      steps: [R`Dot product: $k^2 ${MM.sg(a * c)} ${MM.sg(b, 'k')} = 0$.`, R`$(k - ${par(r1)})(k - ${par(r2)}) = 0$: $k = ${r1}$ or $${r2}$.`], hint: 'Set the dot product to 0; it is a quadratic.', chk: () => K.roots(k => k * k + a * c + b * k, -30, 30) };
+  }
+  const u = [nz(-5, 5), nz(-5, 5)], v = [nz(-5, 5), nz(-5, 5)], d = (x, y) => x[0] * y[0] + x[1] * y[1], num = d(u, u) - d(u, v), den = d(v, v) - d(u, v);
+  if (!den) return null;
+  return { q: R`For $\vec u = \langle ${u.join(', ')}\rangle$ and $\vec v = \langle ${v.join(', ')}\rangle$, find $k$ so that $\vec u + k\vec v \perp \vec u - \vec v$.`, answer: frac(num, den),
+    steps: [R`$(\vec u + k\vec v)\cdot(\vec u - \vec v) = |\vec u|^2 - \vec u\cdot\vec v + k(\vec u\cdot\vec v - |\vec v|^2) = 0$.`, R`$|\vec u|^2 = ${d(u, u)}$, $\vec u\cdot\vec v = ${d(u, v)}$, $|\vec v|^2 = ${d(v, v)}$: $${num} ${MM.sg(-den, 'k')} = 0$.`, R`$k = ${T(frac(num, den))}$.`], hint: 'Expand the dot product and solve the linear equation.',
+    chk: () => { const g = k => (u[0] + k * v[0]) * (u[0] - v[0]) + (u[1] + k * v[1]) * (u[1] - v[1]); return -g(0) / (g(1) - g(0)); } };
+},
+
+'Distance from a point to a line'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const [A0, B0, H] = pick([[3, 4, 5], [5, 12, 13], [8, 15, 17]]), A = A0 * pick([-1, 1]), B = B0, C1 = ri(-12, 12), C2 = ri(-24, 24), num = Math.abs(2 * C1 - C2);
+    if (!num) return null;
+    return { q: R`Find the distance between the parallel lines $${A}x + ${B}y ${MM.sg(C1)} = 0$ and $${2 * A}x + ${2 * B}y ${MM.sg(C2)} = 0$.`.replace(/ \+ 0 = 0/g, ' = 0'), answer: frac(num, 2 * H),
+      steps: [R`Halve the second line to match: $${A}x + ${B}y ${C2 < 0 ? '-' : '+'} ${T(frac(Math.abs(C2), 2))} = 0$.`, R`Distance $= \frac{\left|${C1} - \left(${T(frac(C2, 2))}\right)\right|}{\sqrt{${A * A} + ${B * B}}} = \frac{${T(frac(num, 2))}}{${H}} = ${T(frac(num, 2 * H))}$.`], hint: 'Make the x and y coefficients match first.',
+      chk: () => Math.abs(2 * A * 0 + 2 * B * (-C1 / B) + C2) / Math.hypot(2 * A, 2 * B) };
+  }
+  if (kind === 1) {
+    const P = [[ri(-6, 6), ri(-6, 6)], [ri(-6, 6), ri(-6, 6)], [ri(-6, 6), ri(-6, 6)]], det = (P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (P[1][1] - P[0][1]);
+    if (!det) return null;
+    return { q: R`Find the area of the triangle with vertices $${P.map(p => pair(...p)).join(', ')}$.`, answer: frac(Math.abs(det), 2),
+      steps: [R`Area $= \frac12\left|(x_2 - x_1)(y_3 - y_1) - (x_3 - x_1)(y_2 - y_1)\right|$.`, R`$= \frac12|${det}| = ${T(frac(Math.abs(det), 2))}$.`], hint: 'Shoelace / cross-product formula.',
+      chk: () => { const [a, b, c] = [K.dist(P[1], P[2]), K.dist(P[0], P[2]), K.dist(P[0], P[1])], s = (a + b + c) / 2; return Math.sqrt(Math.max(0, s * (s - a) * (s - b) * (s - c))); } };
+  }
+  const A = nz(-6, 6), B = nz(-6, 6), C = nz(-12, 12);
+  return { q: R`Find the area of the triangle formed by the line $${A}x ${MM.sg(B, 'y')} = ${C}$ and the coordinate axes.`, answer: frac(C * C, 2 * Math.abs(A * B)),
+    steps: [R`Intercepts: $x = ${T(frac(C, A))}$ and $y = ${T(frac(C, B))}$.`, R`Area $= \frac12\cdot${T(frac(Math.abs(C), Math.abs(A)))}\cdot${T(frac(Math.abs(C), Math.abs(B)))} = ${T(frac(C * C, 2 * Math.abs(A * B)))}$.`], hint: 'Find both intercepts.', chk: () => Math.abs(C / A * C / B) / 2 };
+},
+};
+for (const t of templates) t.hard = HARD[t.name];
+
 MM.gens.geo = { name: 'Geometry', templates };
 })();
 
@@ -1594,6 +2538,239 @@ const templates = [
     steps: [R`${how}.`, R`$= ${ans}$.`], hint: R`Independent: $P(A\cap B) = P(A)P(B)$.` };
 } },
 ];
+
+// ---------- Hard tier: multi-step versions. chk() recounts by brute force where possible. ----------
+const K = MM.chk;
+const tuples = (m, n) => { let out = [[]]; for (let i = 0; i < n; i++) out = out.flatMap(t => Array.from({ length: m }, (_, v) => [...t, v + 1])); return out; };
+const DICE3 = tuples(6, 3), count3 = p => DICE3.filter(t => p(...t)).length;
+const HARD = {
+'Permutations'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const n = ri(5, 7), v = fact(n - 1) - 2 * fact(n - 2);
+    return { q: R`In how many ways can $${n}$ people sit around a round table if two particular people refuse to sit next to each other? (Rotations count as the same.)`, answer: String(v),
+      steps: [R`Around a circle: $(${n} - 1)! = ${fact(n - 1)}$ seatings in all.`, R`Together: glue the pair, $(${n - 1} - 1)!\cdot 2 = ${2 * fact(n - 2)}$.`, R`Apart: $${fact(n - 1)} - ${2 * fact(n - 2)} = ${v}$.`], hint: 'Complement: count the seatings where they are together.',
+      chk: () => K.perms([...Array(n - 1).keys()].map(i => i + 1)).filter(p => { const s = [0, ...p], i = s.indexOf(1), j = s.indexOf(2); return Math.abs(i - j) !== 1 && Math.abs(i - j) !== n - 1; }).length };
+  }
+  if (kind === 1) {
+    const w = pick(['ALGEBRA', 'PROBLEM', 'MEDIAN', 'SQUARE', 'FACTOR', 'ANSWER', 'DECIMAL', 'NUMBER', 'DOMAIN', 'BALLOON']), isV = ch => 'AEIOU'.includes(ch);
+    const reps = xs => { const c = {}; for (const ch of xs) c[ch] = (c[ch] || 0) + 1; return Object.values(c).reduce((a, k) => a * fact(k), 1); };
+    const cs = [...w].filter(ch => !isV(ch)), vs = [...w].filter(isV), v = fact(cs.length + 1) / reps(cs) * fact(vs.length) / reps(vs);
+    return { q: R`How many distinct arrangements of the letters of $\text{${w}}$ keep all the vowels together?`, answer: String(v),
+      steps: [R`Glue the vowels ${vs.join(', ')} into one block: arrange it with the consonants ${cs.join(', ')}: $\frac{${cs.length + 1}!}{${reps(cs)}} = ${fact(cs.length + 1) / reps(cs)}$.`, R`Arrange inside the block: $\frac{${vs.length}!}{${reps(vs)}} = ${fact(vs.length) / reps(vs)}$.`, R`Total: $${v}$.`], hint: 'Treat the vowels as one block, then arrange inside it; divide out repeated letters.',
+      chk: () => new Set(K.perms([...w]).map(p => p.join('')).filter(s => /^[^AEIOU]*[AEIOU]+[^AEIOU]*$/.test(s))).size };
+  }
+  const k = pick(['even', 'odd', 'five', 'big', 'inc']);
+  const v = { even: 9 * 8 * 7 + 4 * 8 * 8 * 7, odd: 5 * 8 * 8 * 7, five: 9 * 8 * 7 + 8 * 8 * 7, big: 5 * 9 * 8 * 7, inc: C(9, 4) }[k];
+  const txt = { even: 'are even', odd: 'are odd', five: 'are divisible by $5$', big: 'are greater than $5000$', inc: 'have strictly increasing digits (left to right)' }[k];
+  const how = { even: R`Ends in $0$: $9\cdot8\cdot7 = 504$. Ends in $2, 4, 6, 8$: $4\cdot8\cdot8\cdot7 = 1792$ (first digit can't be $0$).`, odd: R`Last digit: $5$ choices; first: $8$ (not $0$, not the last); then $8\cdot7$: $5\cdot8\cdot8\cdot7$.`, five: R`Ends in $0$: $9\cdot8\cdot7 = 504$; ends in $5$: $8\cdot8\cdot7 = 448$.`, big: R`First digit $5$–$9$: $5$ choices, then $9\cdot8\cdot7$.`, inc: R`Choose $4$ distinct nonzero digits; there is one increasing order: $\binom94$.` }[k];
+  return { q: R`How many four-digit numbers with all digits different ${txt}?`, answer: String(v), steps: [how, R`Total: $${v}$.`], hint: 'Fill the most restricted place first.',
+    chk: () => K.count(1000, 9999, x => { const d = String(x); if (new Set(d).size < 4) return false; return { even: x % 2 === 0, odd: x % 2 === 1, five: x % 5 === 0, big: x > 5000, inc: d === [...d].sort().join('') }[k]; }) };
+},
+
+'Combinations'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const a = ri(3, 6), b = ri(3, 6), p = ri(1, a - 1), q = ri(1, b - 1), v = C(a + b, a) - C(p + q, p) * C(a - p + b - q, a - p);
+    return { q: R`Moving only right or up one unit at a time, how many paths go from $(0, 0)$ to $(${a}, ${b})$ while avoiding the point $(${p}, ${q})$?`, answer: String(v),
+      steps: [R`All paths: $\binom{${a + b}}{${a}} = ${C(a + b, a)}$.`, R`Through $(${p}, ${q})$: $\binom{${p + q}}{${p}}\binom{${a + b - p - q}}{${a - p}} = ${C(p + q, p) * C(a - p + b - q, a - p)}$.`, R`Avoiding: $${v}$.`], hint: 'Total minus the paths through the bad point.',
+      chk: () => { const W = Array.from({ length: a + 1 }, () => Array(b + 1).fill(0)); for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) W[i][j] = i === p && j === q ? 0 : !i && !j ? 1 : (i ? W[i - 1][j] : 0) + (j ? W[i][j - 1] : 0); return W[a][b]; } };
+  }
+  if (kind === 1) {
+    const m = ri(3, 7), w = ri(3, 7), k = ri(3, 5), v = C(m + w, k) - C(m, k) - w * C(m, k - 1);
+    return { q: R`A club has $${m}$ men and $${w}$ women. How many committees of $${k}$ include at least two women?`, answer: String(v),
+      steps: [R`Total $\binom{${m + w}}{${k}} = ${C(m + w, k)}$.`, R`No women: $\binom{${m}}{${k}} = ${C(m, k)}$. Exactly one: $${w}\binom{${m}}{${k - 1}} = ${w * C(m, k - 1)}$.`, R`$${C(m + w, k)} - ${C(m, k)} - ${w * C(m, k - 1)} = ${v}$.`], hint: 'Subtract the committees with zero or one woman.',
+      chk: () => K.sum(2, k, i => C(w, i) * C(m, k - i)) };
+  }
+  const four = Math.random() < 0.4, lo = four ? 1 : pick([1, 2]), n = ri(four ? 6 : 8, four ? 12 : 16), vars = four ? 4 : 3, v = C(n - vars * lo + vars - 1, vars - 1);
+  return { q: R`How many solutions does $${four ? 'a + b + c + d' : 'a + b + c'} = ${n}$ have in integers with each variable at least $${lo}$?`, answer: String(v),
+    steps: [...(lo > 1 ? [R`Subtract $${lo - 1}$ from each: the new variables are positive and sum to $${n - vars * (lo - 1)}$.`] : []), R`Stars and bars: $\binom{${n - vars * lo + vars - 1}}{${vars - 1}} = ${v}$.`], hint: 'Stars and bars: put dividers in the gaps.',
+    chk: () => { let c = 0; for (let a = lo; a <= n; a++) for (let b = lo; b <= n; b++) { if (four) { for (let d = lo; d <= n; d++) if (n - a - b - d >= lo) c++; } else if (n - a - b >= lo) c++; } return c; } };
+},
+
+'Dice probability'() {
+  const kind = ri(0, 5), kk = ri(2, 6), s = ri(5, 16);
+  const F = [
+    [R`the largest number shown is $${kk}$`, (a, b, c) => Math.max(a, b, c) === kk, kk ** 3 - (kk - 1) ** 3, R`All $\le ${kk}$ minus all $\le ${kk - 1}$: $${kk}^3 - ${kk - 1}^3 = ${kk ** 3 - (kk - 1) ** 3}$.`],
+    [R`the sum is $${s}$`, (a, b, c) => a + b + c === s, null, R`Count the ordered triples by listing the possible first dice.`],
+    [R`all three numbers are different`, (a, b, c) => a !== b && b !== c && a !== c, 120, R`$6\cdot5\cdot4 = 120$.`],
+    [R`the product is even`, (a, b, c) => a * b * c % 2 === 0, 189, R`Complement: all odd, $3^3 = 27$; $216 - 27 = 189$.`],
+    [R`exactly two of the numbers are equal`, (a, b, c) => new Set([a, b, c]).size === 2, 90, R`Pick the repeated value ($6$), the other value ($5$), and its position ($3$): $90$.`],
+    [R`the numbers are strictly increasing from first to third`, (a, b, c) => a < b && b < c, 20, R`Choose $3$ distinct values; one increasing order: $\binom63 = 20$.`],
+  ][kind];
+  const n = F[2] === null ? count3(F[1]) : F[2], ans = frac(n, 216);
+  return { q: R`Three fair dice are rolled. What is the probability that ${F[0]}?`, answer: ans,
+    steps: [R`$6^3 = 216$ equally likely outcomes.`, F[3], R`$P = \frac{${n}}{216} = ${T(ans)}$.`], hint: 'Count favourable ordered triples out of 216.', chk: () => count3(F[1]) / 216 };
+},
+
+'Drawing without replacement'() {
+  const r = ri(2, 5), b = ri(2, 5), g = ri(1, 4), n = r + b + g, kind = ri(0, 2), col = i => i < r ? 'r' : i < r + b ? 'b' : 'g';
+  const draws = k => { const out = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (j !== i) { if (k === 2) out.push([i, j]); else for (let l = 0; l < n; l++) if (l !== i && l !== j) out.push([i, j, l]); } return out; };
+  const bag = R`A bag has $${r}$ red, $${b}$ blue and $${g}$ green marbles.`;
+  if (kind === 0) { const ans = frac(r * b * g, C(n, 3)); return { q: R`${bag} Three are drawn without replacement. Find $P(\text{one of each colour})$.`, answer: ans,
+    steps: [R`Favourable: $${r}\cdot${b}\cdot${g} = ${r * b * g}$ sets. All: $\binom{${n}}{3} = ${C(n, 3)}$.`, R`$P = ${T(ans)}$.`], hint: 'Count unordered sets.', chk: () => { const d = draws(3); return d.filter(t => new Set(t.map(col)).size === 3).length / d.length; } }; }
+  if (kind === 1) { const ans = frac(C(n, 3) - C(n - r, 3), C(n, 3)); return { q: R`${bag} Three are drawn without replacement. Find $P(\text{at least one red})$.`, answer: ans,
+    steps: [R`No red: $\frac{\binom{${n - r}}{3}}{\binom{${n}}{3}} = \frac{${C(n - r, 3)}}{${C(n, 3)}}$.`, R`$P = 1 - \frac{${C(n - r, 3)}}{${C(n, 3)}} = ${T(ans)}$.`], hint: 'Complement: no red at all.', chk: () => { const d = draws(3); return d.filter(t => t.some(i => col(i) === 'r')).length / d.length; } }; }
+  return { q: R`${bag} Two are drawn without replacement. What is the probability that the second one is red?`, answer: frac(r, n),
+    steps: [R`$P = P(RR) + P(\text{not }R, R) = \frac{${r}}{${n}}\cdot\frac{${r - 1}}{${n - 1}} + \frac{${n - r}}{${n}}\cdot\frac{${r}}{${n - 1}} = \frac{${r * (n - 1)}}{${n * (n - 1)}}$.`, R`$= ${T(frac(r, n))}$: by symmetry, the second draw is as likely to be red as the first.`], hint: 'Symmetry: every position is alike.',
+    chk: () => { const d = draws(2); return d.filter(t => col(t[1]) === 'r').length / d.length; } };
+},
+
+'Conditional probability'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const p = pick([1, 2, 5, 10, 20]), s = pick([80, 90, 95, 100]), f = pick([5, 10, 20]), ans = frac(p * s, p * s + (100 - p) * f);
+    return { q: R`A disease affects $${p}\%$ of people. A test detects it $${s}\%$ of the time when present, but also gives a positive result $${f}\%$ of the time when absent. If a person tests positive, what is the probability they have the disease?`, answer: ans,
+      steps: [R`Out of $10000$ people: $${p * 100}$ sick, of whom $${p * s}$ test positive.`, R`$${(100 - p) * 100}$ healthy, of whom $${(100 - p) * f}$ test positive.`, R`$P = \frac{${p * s}}{${p * s} + ${(100 - p) * f}} = ${T(ans)}$.`], hint: 'Imagine 10000 people and count the positives.',
+      chk: () => { const sick = p / 100 * s / 100, healthy = (1 - p / 100) * f / 100; return sick / (sick + healthy); } };
+  }
+  if (kind === 1) {
+    const a = ri(1, 6), b = ri(1, 6), c = ri(1, 6), d = ri(1, 6), ans = frac(a * (c + d), a * (c + d) + c * (a + b));
+    return { q: R`Box $A$ has $${a}$ red and $${b}$ blue balls; box $B$ has $${c}$ red and $${d}$ blue. A fair coin picks a box and a ball is drawn from it. It is red. What is the probability it came from box $A$?`, answer: ans,
+      steps: [R`$P(A \cap \text{red}) = \frac12\cdot\frac{${a}}{${a + b}}$, $P(B \cap \text{red}) = \frac12\cdot\frac{${c}}{${c + d}}$.`, R`$P(A \mid \text{red}) = \frac{\frac{${a}}{${a + b}}}{\frac{${a}}{${a + b}} + \frac{${c}}{${c + d}}} = ${T(ans)}$.`], hint: 'Bayes: the coin flip probabilities cancel.',
+      chk: () => { let num = 0, all = 0; for (const [box, R0, B0] of [['A', a, b], ['B', c, d]]) { const pr = 0.5 * R0 / (R0 + B0); all += pr; if (box === 'A') num += pr; } return num / all; } };
+  }
+  const k = ri(2, 6), j = ri(1, k - 1), given = DICE.filter(([x, y]) => Math.max(x, y) === k), good = given.filter(([x, y]) => Math.min(x, y) <= j), ans = frac(good.length, given.length);
+  return { q: R`Two fair dice are rolled. Given that the larger number is $${k}$, what is the probability that the smaller number is at most $${j}$?`, answer: ans,
+    steps: [R`Outcomes with maximum $${k}$: $${k}^2 - ${k - 1}^2 = ${given.length}$.`, R`Of these, the smaller is at most $${j}$ in $${good.length}$ (the pairs $(${k}, m)$ and $(m, ${k})$ with $m \le ${j}$).`, R`$P = \frac{${good.length}}{${given.length}} = ${T(ans)}$.`], hint: 'List the outcomes in the condition first.' };
+},
+
+'Expected value'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const n = pick([4, 6, 8]), what = pick(['max', 'min', 'diff', 'prod']), pairs = [];
+    for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) pairs.push([a, b]);
+    const g = { max: (a, b) => Math.max(a, b), min: (a, b) => Math.min(a, b), diff: (a, b) => Math.abs(a - b), prod: (a, b) => a * b }[what];
+    const ans = frac(pairs.reduce((s, [a, b]) => s + g(a, b), 0), n * n);
+    const name = { max: 'the larger of the two numbers', min: 'the smaller of the two numbers', diff: 'the absolute difference of the two numbers', prod: 'the product of the two numbers' }[what];
+    return { q: R`Two fair $${n}$-sided dice (numbered $1$ to $${n}$) are rolled. Find the expected value of ${name}.`, answer: ans,
+      steps: [what === 'prod' ? R`Independent: $E(XY) = E(X)E(Y) = \left(${T(frac(n + 1, 2))}\right)^2$.` : what === 'diff' ? R`$|X - Y| = d$ happens in $2(${n} - d)$ of the $${n * n}$ outcomes for $d \ge 1$.` : R`$P(${what === 'max' ? R`\max = k) = \frac{k^2 - (k-1)^2}{${n * n}}` : R`\min = k) = \frac{(${n + 1} - k)^2 - (${n} - k)^2}{${n * n}}`}$.`, R`Summing: $${T(ans)}$.`], hint: what === 'prod' ? 'Independent dice: multiply the expectations.' : 'Find the distribution, then sum value × probability.',
+      chk: () => ({ max: K.sum(1, n, k => 1 - ((k - 1) / n) ** 2), min: K.sum(1, n, k => ((n - k + 1) / n) ** 2), diff: (n * n - 1) / (3 * n), prod: ((n + 1) / 2) ** 2 })[what] };
+  }
+  if (kind === 1) {
+    const n = ri(2, 4), ans = frac(6 * (6 ** n - 5 ** n), 6 ** n);
+    return { q: R`A fair die is rolled $${n}$ times. What is the expected number of different faces that appear?`, answer: ans,
+      steps: [R`For each face, $P(\text{it appears}) = 1 - \left(\frac56\right)^{${n}} = ${T(frac(6 ** n - 5 ** n, 6 ** n))}$.`, R`Add over the $6$ faces (linearity of expectation): $${T(ans)}$.`], hint: 'Linearity: sum the chance each face shows up.',
+      chk: () => tuples(6, n).reduce((s, t) => s + new Set(t).size, 0) / 6 ** n };
+  }
+  const m = pick([4, 6, 8, 10, 12, 20]), k = ri(2, m), p = frac(m - k + 1, m), ans = frac(m, m - k + 1);
+  return { q: R`A fair $${m}$-sided die is rolled until it shows $${k}$ or more. What is the expected number of rolls?`, answer: ans,
+    steps: [R`Each roll succeeds with $p = ${T(p)}$.`, R`Waiting time for a first success: $E = \frac1p = ${T(ans)}$.`], hint: R`Geometric waiting time: $E = \frac1p$.`,
+    chk: () => { const q = (m - k + 1) / m; return K.sum(1, 4000, t => t * q * (1 - q) ** (t - 1)); } };
+},
+
+'Binomial probability'() {
+  const n = ri(3, 6), m = pick([2, 3, 4, 6]), k = ri(1, n), den = m ** n;
+  if (den > 50000) return null;
+  const atLeast = j => K.sum(j, n, i => C(n, i) * (m - 1) ** (n - i)), pT = T(frac(1, m)), cond = Math.random() < 0.4;
+  const ans = cond ? frac(C(n, k) * (m - 1) ** (n - k), atLeast(1)) : frac(atLeast(k), den);
+  const succ = t => t.filter(v => v === 1).length;
+  return { q: cond ? R`An event has probability $${pT}$ on each of $${n}$ independent trials. Given that it happens at least once, find the probability it happens exactly $${k}$ time${k === 1 ? '' : 's'}.` : R`An event has probability $${pT}$ on each of $${n}$ independent trials. Find the probability it happens at least $${k}$ time${k === 1 ? '' : 's'}.`, answer: ans,
+    steps: cond ? [R`$P(X = ${k}) = \frac{\binom{${n}}{${k}}\cdot${(m - 1) ** (n - k)}}{${den}}$ and $P(X \ge 1) = 1 - \frac{${(m - 1) ** n}}{${den}} = \frac{${atLeast(1)}}{${den}}$.`, R`Divide: $${T(ans)}$.`]
+      : [R`$P(X \ge ${k}) = \sum_{i \ge ${k}}\binom{${n}}{i}\frac{${m - 1}^{${n} - i}}{${den}}$.`, R`Numerators: $${Array.from({ length: n - k + 1 }, (_, i) => C(n, k + i) * (m - 1) ** (n - k - i)).join(' + ')} = ${atLeast(k)}$, so $P = ${T(ans)}$.`],
+    hint: cond ? 'Conditional: divide by P(at least once).' : 'Add the binomial terms (or use the complement if shorter).',
+    chk: () => { const all = tuples(m, n); return cond ? all.filter(t => succ(t) === k).length / all.filter(t => succ(t) >= 1).length : all.filter(t => succ(t) >= k).length / all.length; } };
+},
+
+'Mean'() {
+  const kind = ri(0, 2);
+  if (kind === 0) {
+    const n = ri(5, 12), m = ri(10, 40), m2 = m + nz(-4, 4), x = n * m - (n - 1) * m2;
+    return { q: R`The mean of $${n}$ numbers is $${m}$. When one number is removed, the mean of the rest is $${m2}$. What number was removed?`, answer: String(x),
+      steps: [R`Total before: $${n}\cdot${m} = ${n * m}$; after: $${n - 1}\cdot${m2} = ${(n - 1) * m2}$.`, R`Removed: $${n * m} - ${(n - 1) * m2} = ${x}$.`], hint: 'Work with totals, not means.', chk: () => n * m - (n - 1) * m2 };
+  }
+  if (kind === 1) {
+    const n1 = ri(10, 30), n2 = ri(10, 30), m1 = ri(60, 90), M = ri(60, 90), m2n = M * (n1 + n2) - n1 * m1;
+    if (m2n % n2) return null;
+    return { q: R`Class A ($${n1}$ students) averaged $${m1}$ on a test. Together with class B ($${n2}$ students) the average was $${M}$. What was class B's average?`, answer: String(m2n / n2),
+      steps: [R`Combined total: $${n1 + n2}\cdot${M} = ${M * (n1 + n2)}$; class A's total: $${n1 * m1}$.`, R`Class B: $\frac{${m2n}}{${n2}} = ${m2n / n2}$.`], hint: 'Totals add; means do not.', chk: () => (M * (n1 + n2) - n1 * m1) / n2 };
+  }
+  const k = ri(3, 13), L = ri(10, 100), U = L + ri(50, 300), f = Math.ceil(L / k) * k, l = Math.floor(U / k) * k;
+  return { q: R`Find the mean of all multiples of $${k}$ between $${L}$ and $${U}$.`, answer: frac(f + l, 2),
+    steps: [R`They form an arithmetic sequence from $${f}$ to $${l}$.`, R`Its mean is the average of the ends: $\frac{${f} + ${l}}{2} = ${T(frac(f + l, 2))}$.`], hint: 'Mean of an arithmetic sequence = average of first and last.',
+    chk: () => K.sum(L, U, x => x % k ? 0 : x) / K.count(L, U, x => x % k === 0) };
+},
+
+'Median'() {
+  if (Math.random() < 0.6) {
+    const distinct = Math.random() < 0.5, D = ri(3, 12), M = ri(D, D + 8), top = distinct ? 5 * M - 2 * D - 4 : 5 * M - 2 - 2 * D;
+    if (top < (distinct ? D + 2 : D)) return null;
+    return { q: R`Five ${distinct ? 'different ' : ''}positive integers have mean $${M}$ and median $${D}$. What is the largest possible value of the largest one?`, answer: String(top),
+      steps: [R`Their sum is $5\cdot${M} = ${5 * M}$; the middle one is $${D}$.`, R`Make the others as small as allowed: ${distinct ? R`$1, 2$ below and $${D + 1}$ just above` : R`$1, 1$ below and $${D}$ just above`}.`, R`Largest $= ${5 * M} - ${distinct ? 3 + D + D + 1 : 2 + D + D} = ${top}$.`], hint: 'Fix the sum; shrink everything else.',
+      chk: () => { let best = -1; for (let a = 1; a <= D; a++) for (let b = a + (distinct ? 1 : 0); b <= D - (distinct ? 1 : 0); b++) for (let d = D + (distinct ? 1 : 0); d <= 5 * M; d++) { const e = 5 * M - a - b - D - d; if (e >= d + (distinct ? 1 : 0)) best = Math.max(best, e); } return best; } };
+  }
+  const vals = MM.shuffle([...Array(30).keys()].map(i => i + 1)).slice(0, 5).sort((a, b) => a - b), fs = vals.map(() => ri(1, 7)), N = fs.reduce((a, b) => a + b, 0);
+  const list = vals.flatMap((v, i) => Array(fs[i]).fill(v)), ans = N % 2 ? String(list[(N - 1) / 2]) : frac(list[N / 2 - 1] + list[N / 2], 2);
+  return { q: R`Find the median of the data in the table: value $${vals.join(', ')}$ with frequencies $${fs.join(', ')}$ respectively.`, answer: ans,
+    steps: [R`$${N}$ values in all; the median is ${N % 2 ? R`value number $${(N + 1) / 2}$` : R`the average of values $${N / 2}$ and $${N / 2 + 1}$`}.`, R`Running totals: $${fs.map((_, i) => fs.slice(0, i + 1).reduce((a, b) => a + b, 0)).join(', ')}$.`, R`Median $= ${T(ans)}$.`], hint: 'Use cumulative frequencies to find the middle position.' };
+},
+
+'Mode and range'() {
+  const [a, b, c, d] = MM.shuffle([...Array(25).keys()].map(i => i + 1)).slice(0, 4).sort((x, y) => x - y), S = a + b + c + d, sols = [];
+  if (5 * b - S <= b) sols.push(5 * b - S);
+  if (S >= 4 * b && S <= 4 * c) sols.push(S / 4);
+  if (5 * c - S >= c) sols.push(5 * c - S);
+  const uniq = [...new Set(sols)].sort((x, y) => x - y), ans = uniq.map(v => frac(Math.round(4 * v), 4)).join(', ');
+  const med = x => [a, b, c, d, x].sort((p, q) => p - q)[2];
+  return { q: R`The mean of $${a}, ${b}, ${c}, ${d}, x$ equals their median. Find all possible values of $x$.`, answer: ans,
+    steps: [R`Mean $= \frac{${S} + x}{5}$. The median is $${b}$ if $x \le ${b}$, $x$ if $${b} \le x \le ${c}$, and $${c}$ if $x \ge ${c}$.`, R`Case by case: ${[R`$x = ${5 * b - S}$ ${5 * b - S <= b ? '(valid)' : '(rejected)'}`, R`$x = ${T(frac(S, 4))}$ ${S >= 4 * b && S <= 4 * c ? '(valid)' : '(rejected)'}`, R`$x = ${5 * c - S}$ ${5 * c - S >= c ? '(valid)' : '(rejected)'}`].join('; ')}.`, R`Answer: $${T(ans)}$.`],
+    hint: 'Split into cases by where x falls in the order.', chk: () => { const r = K.roots(x => (S + x) / 5 - med(x), -400, 400, 20000); return r.filter((v, i) => !i || Math.abs(v - r[i - 1]) > 1e-6); } };
+},
+
+'Standard deviation'() {
+  if (Math.random() < 0.5) {
+    const s = ri(2, 9), a = nz(-5, 5), b = ri(-20, 20), vr = Math.random() < 0.5;
+    return { q: R`A data set has standard deviation $${s}$. Each value is multiplied by $${a}$ and then $${b}$ is added. Find the new ${vr ? 'variance' : 'standard deviation'}.`, answer: String(vr ? a * a * s * s : Math.abs(a) * s),
+      steps: [R`Adding a constant shifts every value and the mean equally: no change in spread.`, R`Multiplying by $${a}$ scales the SD by $|${a}|$: new SD $${Math.abs(a) * s}$.`, ...(vr ? [R`Variance $= ${Math.abs(a) * s}^2 = ${a * a * s * s}$.`] : [])], hint: R`$\sigma_{aX+b} = |a|\sigma_X$.`,
+      chk: () => { const xs = [10 - s, 10 + s].map(x => a * x + b), mu = (xs[0] + xs[1]) / 2, v = ((xs[0] - mu) ** 2 + (xs[1] - mu) ** 2) / 2; return vr ? v : Math.sqrt(v); } };
+  }
+  const n = pick([3, 5, 7, 9]), d = ri(1, 4), x0 = ri(1, 20), xs = Array.from({ length: n }, (_, i) => x0 + i * d), ans = nice(d * Math.sqrt((n * n - 1) / 12));
+  return { q: R`Find the population standard deviation of $${xs.join(', ')}$.`, answer: ans,
+    steps: [R`Mean $= ${x0 + (n - 1) / 2 * d}$; deviations are $${d}\times(${Array.from({ length: n }, (_, i) => i - (n - 1) / 2).join(', ')})$.`, R`Variance $= ${d * d}\cdot\frac{${Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) ** 2).reduce((p, q) => p + q, 0)}}{${n}} = ${T(frac(d * d * (n * n - 1), 12))}$.`, R`$\sigma = ${T(ans)}$.`], hint: 'Equally spaced data: deviations are symmetric.',
+    chk: () => { const mu = xs.reduce((p, q) => p + q, 0) / n; return Math.sqrt(xs.reduce((p, x) => p + (x - mu) ** 2, 0) / n); } };
+},
+
+'z-scores and the 68-95-99.7 rule'() {
+  const mu = 5 * ri(8, 20), sig = pick([2, 4, 5, 8, 10, 12, 15]), kind = ri(0, 2);
+  const tails = [[1, '16'], [2, '2.5'], [3, '0.15']], [z, pct] = pick(tails), top = Math.random() < 0.5;
+  if (kind === 0) return { q: R`Scores are normal with mean $${mu}$ and SD $${sig}$. Using the 68-95-99.7 rule, what score marks the ${top ? 'top' : 'bottom'} $${pct}\%$?`, answer: String(mu + (top ? z : -z) * sig),
+    steps: [R`Outside $\pm${z}\sigma$ lies $${{ 1: 32, 2: 5, 3: 0.3 }[z]}\%$, so each tail holds $${pct}\%$.`, R`Cutoff: $${mu} ${top ? '+' : '-'} ${z}\cdot${sig} = ${mu + (top ? z : -z) * sig}$.`], hint: 'Each tail is half of what lies outside the band.' };
+  const x = mu + (top ? z : -z) * sig;
+  if (kind === 1) return { q: R`A normal distribution has mean $${mu}$, and $${pct}\%$ of values are ${top ? 'above' : 'below'} $${x}$. Using the 68-95-99.7 rule, find the standard deviation.`, answer: String(sig),
+    steps: [R`A tail of $${pct}\%$ sits beyond $${z}\sigma$.`, R`$${x} - ${mu} = ${top ? '' : '-'}${z}\sigma$, so $\sigma = ${sig}$.`], hint: 'Match the tail percentage to 1, 2 or 3 SDs.' };
+  return { q: R`A normal distribution has standard deviation $${sig}$, and $${pct}\%$ of values are ${top ? 'above' : 'below'} $${x}$. Using the 68-95-99.7 rule, find the mean.`, answer: String(mu),
+    steps: [R`A tail of $${pct}\%$ sits beyond $${z}\sigma = ${z * sig}$.`, R`$\mu = ${x} ${top ? '-' : '+'} ${z * sig} = ${mu}$.`], hint: 'Match the tail percentage to 1, 2 or 3 SDs.' };
+},
+
+'Complements: at least one'() {
+  if (Math.random() < 0.5) {
+    const m = pick([4, 6, 8]), k = ri(2, Math.min(4, m)), fall = Array.from({ length: k }, (_, i) => m - i).reduce((a, b) => a * b, 1), ans = frac(m ** k - fall, m ** k);
+    if (m ** k > 5000) return null;
+    return { q: R`$${k}$ fair $${m}$-sided dice are rolled. What is the probability that at least two show the same number?`, answer: ans,
+      steps: [R`Complement: all different, $${Array.from({ length: k }, (_, i) => m - i).join(R`\cdot`)} = ${fall}$ of the $${m ** k}$ outcomes.`, R`$P = 1 - \frac{${fall}}{${m ** k}} = ${T(ans)}$.`], hint: 'Complement: all different (the birthday problem).',
+      chk: () => tuples(m, k).filter(t => new Set(t).size < k).length / m ** k };
+  }
+  const n = ri(2, 4), ans = frac(6 ** n - 2 * 5 ** n + 4 ** n, 6 ** n);
+  return { q: R`A fair die is rolled $${n}$ times. What is the probability of getting at least one $1$ and at least one $6$?`, answer: ans,
+    steps: [R`Inclusion-exclusion on the bad events "no 1" and "no 6": $P(\text{bad}) = 2\left(\frac56\right)^{${n}} - \left(\frac46\right)^{${n}}$.`, R`$P = \frac{${6 ** n} - ${2 * 5 ** n} + ${4 ** n}}{${6 ** n}} = ${T(ans)}$.`], hint: 'Inclusion–exclusion on "no 1" and "no 6".',
+    chk: () => tuples(6, n).filter(t => t.includes(1) && t.includes(6)).length / 6 ** n };
+},
+
+'Independent events'() {
+  const kind = ri(0, 2), [A, B, Cn] = [ri(1, 9), ri(1, 9), ri(1, 9)], [a, b, c] = [A / 10, B / 10, Cn / 10];
+  if (kind < 2) {
+    const two = kind === 0, n = two ? A * B * (10 - Cn) + A * (10 - B) * Cn + (10 - A) * B * Cn : 1000 - (10 - A) * (10 - B) * (10 - Cn);
+    return { q: R`$A$, $B$, $C$ are independent with $P(A) = ${a}$, $P(B) = ${b}$, $P(C) = ${c}$. Find the probability that ${two ? 'exactly two of them occur' : 'at least one of them occurs'}.`, answer: String(n / 1000),
+      steps: two ? [R`Three cases: $AB\bar C$, $A\bar BC$, $\bar ABC$.`, R`$${a}\cdot${b}\cdot${(10 - Cn) / 10} + ${a}\cdot${(10 - B) / 10}\cdot${c} + ${(10 - A) / 10}\cdot${b}\cdot${c} = ${n / 1000}$.`] : [R`Complement: none occur, $${(10 - A) / 10}\cdot${(10 - B) / 10}\cdot${(10 - Cn) / 10} = ${(1000 - n) / 1000}$.`, R`$P = 1 - ${(1000 - n) / 1000} = ${n / 1000}$.`],
+      hint: two ? 'Add the three exactly-two cases.' : 'Complement: none occur.',
+      chk: () => { let s = 0; for (let m = 0; m < 8; m++) { const on = [m & 1, m & 2, m & 4].map(Boolean), p = [a, b, c].reduce((t, x, i) => t * (on[i] ? x : 1 - x), 1), k = on.filter(Boolean).length; if (two ? k === 2 : k >= 1) s += p; } return s; } };
+  }
+  const u = (10 * A + 10 * B - A * B) / 100;
+  return { q: R`$A$ and $B$ are independent, $P(A) = ${a}$ and $P(A \cup B) = ${u}$. Find $P(B)$.`, answer: String(b),
+    steps: [R`$P(A\cup B) = P(A) + P(B) - P(A)P(B) = ${a} + ${(10 - A) / 10}\,P(B)$.`,R`$P(B) = \frac{${u} - ${a}}{${(10 - A) / 10}} = ${b}$.`], hint: R`Solve $P(A\cup B) = P(A) + P(B)(1 - P(A))$.`, chk: () => (u - a) / (1 - a) };
+},
+};
+for (const t of templates) t.hard = HARD[t.name];
 
 MM.gens.prob = { name: 'Probability & Statistics', templates };
 })();
@@ -3433,6 +4610,24 @@ function texError(s) {
   return null;
 }
 
+// q.chk(): an independent numeric recomputation. num: number or list; expr: f(x); anti: the integrand.
+function chkOK(q) {
+  const c = q.chk(), xs = [-1.7, -0.6, 0.35, 1.3, 2.45, 3.1];
+  if (q.mode === 'num') {
+    const A = MM.items(q.answer); let a = A.parts.map(s => MM.compile(s)(0)), u = [].concat(c);
+    if (a.length !== u.length) return `got ${u.join(', ')}`;
+    if (!A.ordered) { a.sort((x, y) => x - y); u = u.slice().sort((x, y) => x - y); }
+    return a.every((v, i) => MM.close(u[i], v)) || `got ${u.join(', ')}`;
+  }
+  const F = MM.compile(MM.items(q.answer).parts[0], true);
+  for (const x of xs) {
+    const want = c(x), got = q.mode === 'anti' ? MM.chk.deriv(F, x, 1e-5) : F(x);
+    if (!isFinite(want) || !isFinite(got)) continue;
+    if (Math.abs(got - want) > 1e-5 * Math.max(1, Math.abs(want))) return `at x=${x}: ${got} vs ${want}`;
+  }
+  return true;
+}
+
 function testGenerators(N, fails) {
   let runs = 0;
   for (const [key, set] of Object.entries(MM.gens)) set.templates.forEach((tpl, ti) => {
@@ -3445,11 +4640,13 @@ function testGenerators(N, fails) {
         for (const f of ['questionLatex', 'answer', 'acceptedForms', 'solutionSteps', 'topic', 'difficulty']) if (q[f] === undefined) problems.push('missing ' + f);
         const text = [q.questionLatex, ...q.solutionSteps, q.answerTex, q.answer].join(' ');
         if (/NaN|undefined|Infinity|null|\[object/.test(text)) problems.push('bad token in text');
+        if (/\d\.\d*(0{6}|9{6})\d/.test(text)) problems.push('float noise in text');
         if (q.mode === 'num' && !MM.isClean(q.answer)) problems.push('answer not clean: ' + q.answer);
         if (!MM.check(q.answer, q.answer, q.mode)) problems.push('checker rejects canonical answer');
         for (const f of q.acceptedForms) if (!MM.check(f, q.answer, q.mode)) problems.push('checker rejects accepted form ' + f);
         const wrong = q.mode === 'num' ? (MM.items(q.answer).parts.length === 1 ? String(MM.value(q.answer) + 1) : null) : q.answer + (q.mode === 'anti' ? ' + x' : ' + 1');
         if (wrong && MM.check(wrong, q.answer, q.mode)) problems.push('checker accepts a wrong answer');
+        if (q.chk) { let r; try { r = chkOK(q); } catch (e) { r = 'threw ' + e.message; } if (r !== true) problems.push('chk mismatch: ' + r); }
         for (const s of [q.questionLatex, ...q.solutionSteps, '$' + q.answerTex + '$', q.hint]) { const e = texError(s); if (e) { problems.push(e + ' in: ' + s.slice(0, 120)); break; } }
       }
       if (problems.length && shown++ < 3) fails.push({ where: `${key} / ${tpl.name} / d${d}`, problems, q: q && q.questionLatex, answer: q && q.answer });

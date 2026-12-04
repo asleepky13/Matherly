@@ -13,6 +13,24 @@ function texError(s) {
   return null;
 }
 
+// q.chk(): an independent numeric recomputation. num: number or list; expr: f(x); anti: the integrand.
+function chkOK(q) {
+  const c = q.chk(), xs = [-1.7, -0.6, 0.35, 1.3, 2.45, 3.1];
+  if (q.mode === 'num') {
+    const A = MM.items(q.answer); let a = A.parts.map(s => MM.compile(s)(0)), u = [].concat(c);
+    if (a.length !== u.length) return `got ${u.join(', ')}`;
+    if (!A.ordered) { a.sort((x, y) => x - y); u = u.slice().sort((x, y) => x - y); }
+    return a.every((v, i) => MM.close(u[i], v)) || `got ${u.join(', ')}`;
+  }
+  const F = MM.compile(MM.items(q.answer).parts[0], true);
+  for (const x of xs) {
+    const want = c(x), got = q.mode === 'anti' ? MM.chk.deriv(F, x, 1e-5) : F(x);
+    if (!isFinite(want) || !isFinite(got)) continue;
+    if (Math.abs(got - want) > 1e-5 * Math.max(1, Math.abs(want))) return `at x=${x}: ${got} vs ${want}`;
+  }
+  return true;
+}
+
 function testGenerators(N, fails) {
   let runs = 0;
   for (const [key, set] of Object.entries(MM.gens)) set.templates.forEach((tpl, ti) => {
@@ -25,11 +43,13 @@ function testGenerators(N, fails) {
         for (const f of ['questionLatex', 'answer', 'acceptedForms', 'solutionSteps', 'topic', 'difficulty']) if (q[f] === undefined) problems.push('missing ' + f);
         const text = [q.questionLatex, ...q.solutionSteps, q.answerTex, q.answer].join(' ');
         if (/NaN|undefined|Infinity|null|\[object/.test(text)) problems.push('bad token in text');
+        if (/\d\.\d*(0{6}|9{6})\d/.test(text)) problems.push('float noise in text');
         if (q.mode === 'num' && !MM.isClean(q.answer)) problems.push('answer not clean: ' + q.answer);
         if (!MM.check(q.answer, q.answer, q.mode)) problems.push('checker rejects canonical answer');
         for (const f of q.acceptedForms) if (!MM.check(f, q.answer, q.mode)) problems.push('checker rejects accepted form ' + f);
         const wrong = q.mode === 'num' ? (MM.items(q.answer).parts.length === 1 ? String(MM.value(q.answer) + 1) : null) : q.answer + (q.mode === 'anti' ? ' + x' : ' + 1');
         if (wrong && MM.check(wrong, q.answer, q.mode)) problems.push('checker accepts a wrong answer');
+        if (q.chk) { let r; try { r = chkOK(q); } catch (e) { r = 'threw ' + e.message; } if (r !== true) problems.push('chk mismatch: ' + r); }
         for (const s of [q.questionLatex, ...q.solutionSteps, '$' + q.answerTex + '$', q.hint]) { const e = texError(s); if (e) { problems.push(e + ' in: ' + s.slice(0, 120)); break; } }
       }
       if (problems.length && shown++ < 3) fails.push({ where: `${key} / ${tpl.name} / d${d}`, problems, q: q && q.questionLatex, answer: q && q.answer });

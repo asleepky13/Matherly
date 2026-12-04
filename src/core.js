@@ -11,7 +11,7 @@ const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b,
 const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const C = (n, k) => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return Math.round(r); };
 const fact = n => n <= 1 ? 1 : n * fact(n - 1);
-const lv = (d, ...opts) => opts[Math.min(d, opts.length) - 1]; // pick by difficulty 1..3
+const lv = (d, ...opts) => opts[Math.min(d, opts.length) - 1]; // pick by tier 1..3 (gen tiers; Practice Easy/Medium = tiers 2/3)
 
 // ---------- ascii answer formatting ----------
 function frac(n, d = 1) {
@@ -216,8 +216,9 @@ function generate(topic, d, tIdx) {
   const set = MM.gens[topic];
   for (let tries = 0; tries < 50; tries++) {
     const tpl = tIdx == null ? pick(set.templates) : set.templates[tIdx];
-    const q = tpl.gen(d);
-    if (q) { const out = finalize(q, topic, d); out.template = tpl.name; return out; }
+    // Easy/Medium reuse the old Medium/Hard tiers; Hard is each template's own much harder variant
+    const q = d >= 3 ? tpl.hard() : tpl.gen(d + 1);
+    if (q) { const out = finalize(q, topic, d); out.template = tpl.name; if (q.chk) out.chk = q.chk; return out; }
   }
   throw Error('generator failed: ' + topic);
 }
